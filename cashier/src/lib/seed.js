@@ -80,11 +80,23 @@ export function seedData() {
   // رصيد تجريبي (في النظام الحقيقي بيبدأ صفر وانت تدخله)
   Object.values(m).forEach((x) => { x.stock = x.unit === 'pcs' ? 400 : 30000; x.min_stock = x.unit === 'pcs' ? 60 : 4000; });
   m.cheddar.stock = 1500; m.honey.stock = 2500; m.toast.stock = 20;
+  const sup = (name, kind, phone) => ({ id: uid(), name, kind, phone, notes: '', active: true });
+  const suppliers = [sup('الفطيم للخضار والفواكه', 'أكل', ''), sup('مصنع الكراتين الذهبي', 'تغليف وكراتين', ''), sup('محطة بنزين الإمارات', 'مركبات', '')];
+  const van = { id: uid(), name: 'فان التوصيل', plate: 'دبي A 12345', purchase_price: 45000, purchase_date: addDays(today, -90), notes: '', active: true };
+  const ex = (days, category, amount, extra = {}) => ({ id: uid(), expense_date: addDays(today, days), category, description: '', amount, supplier_id: null, vehicle_id: null, order_id: null, payment_method: 'cash', paid: true, paid_at: addDays(today, days), reference: '', notes: '', ...extra });
+  const expenses = [
+    ex(-5, 'خامات أكل', 1000, { description: 'مشتريات فاكهة وخضار', supplier_id: suppliers[0].id }),
+    ex(-4, 'تغليف وكراتين', 650, { description: '١٠٠٠ بوكس', supplier_id: suppliers[1].id, paid: false, paid_at: null, payment_method: 'credit' }),
+    ex(-3, 'إيجار', 3500, { description: 'إيجار المطبخ' }),
+    ex(-2, 'بنزين', 180, { vehicle_id: van.id, supplier_id: suppliers[2].id }),
+    ex(-1, 'صيانة مركبات', 320, { vehicle_id: van.id, description: 'تغيير زيت' }),
+  ];
   return {
+    suppliers, vehicles: [van], expenses,
     settings: { id: 1, data: {
       reminder_email: '', attribution_options: ['عبدالرحمن', 'سوشيال ميديا', 'المالك'],
       source_options: ['واتساب', 'مكالمة', 'انستجرام', 'تيك توك', 'سناب شات', 'فيسبوك', 'لينكد إن', 'جوجل', 'ترشيح عميل', 'عميل متكرر'],
-      packages: [{ people: 15, price: 1050 }, { people: 30, price: 2100 }, { people: 45, price: 3150 }, { people: 60, price: 4200 }], commission_person: 'عبدالرحمن', commission_per_box: 0.5, commission_threshold: 1000, lead_hours: 48, currency: 'درهم',
+      packages: [{ people: 15, price: 1050 }, { people: 30, price: 2100 }, { people: 45, price: 3150 }, { people: 60, price: 4200 }], expense_categories: ['خامات أكل', 'مشروبات', 'تغليف وكراتين', 'إيجار', 'مرتبات', 'توصيل ونقل', 'تسويق وإعلانات', 'كهرباء ومياه', 'بنزين', 'صيانة مركبات', 'تأمين وترخيص مركبات', 'مخالفات', 'شراء مركبة', 'أخرى'], commission_person: 'عبدالرحمن', commission_per_box: 0.5, commission_threshold: 1000, lead_hours: 48, currency: 'درهم',
     } },
     boxes: [b1, b2, b3], materials: Object.values(m), box_items, orders, payments: [], dues, employees, hr_adjustments: [],
     stock_movements: [], activity_log: [], profiles,

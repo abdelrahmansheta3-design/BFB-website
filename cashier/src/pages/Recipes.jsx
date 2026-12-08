@@ -42,7 +42,7 @@ export default function Recipes() {
           <thead><tr><th>الخامة</th>{boxes.map((b) => <th key={b.id} className="num">{b.name}{!b.active && ' (متوقف)'}{isAdmin && <> <a href="#" onClick={(e) => { e.preventDefault(); setEdit(b); }}>✎</a></>}</th>)}</tr></thead>
           <tbody>
             {used.map((m) => <tr key={m.id}><td>{m.name} <span className="muted small">({UNIT[m.unit]})</span></td>
-              {boxes.map((b) => <td key={b.id} className="num">{isAdmin ? <Stepper value={q(b.id, m.id) ?? ''} step={step(m)} onChange={(v) => setQty(b.id, m.id, v)} /> : (q(b.id, m.id) ?? '—')}</td>)}</tr>)}
+              {boxes.map((b) => <td key={b.id} className="num">{isAdmin ? <><Stepper value={q(b.id, m.id) ?? ''} step={step(m)} onChange={(v) => setQty(b.id, m.id, v)} /> <span className="muted small">{UNIT[m.unit]}</span></> : (q(b.id, m.id) != null ? <b>{q(b.id, m.id)} <span className="muted small">{UNIT[m.unit]}</span></b> : '—')}</td>)}</tr>)}
           </tbody>
           {isAdmin && <tfoot>
             <tr><td>تكلفة الأكل</td>{boxes.map((b) => <td key={b.id} className="num">{money(foodCost(b.id))}</td>)}</tr>

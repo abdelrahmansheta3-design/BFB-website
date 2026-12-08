@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
-import { boxCount, iso, money, paidOf } from '../lib/util.js';
+import { boxCount, money, paidOf } from '../lib/util.js';
+import { exportPdf, exportXlsx } from '../lib/exporter.js';
 
 export default function Reports() {
   const { data, settings } = useApp();
@@ -15,6 +16,11 @@ export default function Reports() {
     const n = live.filter((o) => o.attributed_to === p).reduce((s, o) => s + boxCount(o), 0);
     return { p, n, thr, per, extra: Math.max(n - thr, 0), amount: Math.max(n - thr, 0) * per };
   }, [live, settings]);
+  const grp = (rows) => [['', 'أوردرات', 'بوكسات', 'المبيعات'], ...rows.map(([k, v]) => [k, v.orders, v.boxes, Math.round(v.revenue * 100) / 100])];
+  const sheets = () => [
+    { name: 'الملخص', rows: [['البند', 'القيمة'], ['المبيعات', totals.rev], ['البوكسات', totals.boxes], ['المحصّل', totals.paid], [`عمولة ${comm.p}`, comm.amount]], widths: [28, 16] },
+    { name: 'حسب المصدر', rows: grp(group('source')), widths: [24, 12, 12, 14] }, { name: 'حسب الاسم', rows: grp(group('attributed_to')), widths: [24, 12, 12, 14] },
+  ];
   const months = [...new Set(live.map((o) => o.delivery_date.slice(0, 7)))].sort().reverse();
   const Tbl = ({ title, rows }) => (
     <div className="card tw"><h3>{title}</h3><table><thead><tr><th /><th className="num">أوردرات</th><th className="num">بوكسات</th><th className="num">المبيعات</th></tr></thead><tbody>
@@ -22,7 +28,7 @@ export default function Reports() {
   );
   return (
     <>
-      <div className="top"><h1>التقارير</h1><span className="sp" /><select value={month} onChange={(e) => setMonth(e.target.value)} style={{ width: 160 }}><option value="all">كل الفترة</option>{months.map((m) => <option key={m}>{m}</option>)}</select></div>
+      <div className="top"><h1>التقارير</h1><span className="sp" /><button className="btn" onClick={() => exportXlsx(`تقرير-${month}`, sheets())}>Excel ⬇</button><button className="btn" onClick={() => exportPdf('تقرير المبيعات', month === 'all' ? 'كل الفترة' : month, [{ summary: [['المبيعات', money(totals.rev)], ['البوكسات', totals.boxes], ['المحصّل', money(totals.paid)]] }, { title: 'حسب مصدر العميل', rows: grp(group('source')) }, { title: 'حسب الأوردر باسم مين', rows: grp(group('attributed_to')) }])}>PDF ⬇</button><select value={month} onChange={(e) => setMonth(e.target.value)} style={{ width: 160 }}><option value="all">كل الفترة</option>{months.map((m) => <option key={m}>{m}</option>)}</select></div>
       <div className="grid g3" style={{ marginBottom: 14 }}>
         <div className="kpi hl"><small>المبيعات</small><b>{money(totals.rev)}</b></div>
         <div className="kpi"><small>البوكسات</small><b>{totals.boxes}</b></div>

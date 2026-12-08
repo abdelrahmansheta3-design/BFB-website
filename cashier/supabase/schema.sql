@@ -446,3 +446,46 @@ do $$ begin
     begin alter publication supabase_realtime add table public.materials; exception when duplicate_object then null; end;
   end if;
 end $$;
+
+-- =====================================================================
+--  الموردين والمصاريف والمركبات (إضافة)
+-- =====================================================================
+create table if not exists public.suppliers (
+  id uuid primary key default gen_random_uuid(),
+  name text not null, kind text not null default 'أخرى', phone text, notes text,
+  active boolean not null default true, created_at timestamptz not null default now()
+);
+create table if not exists public.vehicles (
+  id uuid primary key default gen_random_uuid(),
+  name text not null, plate text, purchase_price numeric(12,2) not null default 0, purchase_date date,
+  notes text, active boolean not null default true, created_at timestamptz not null default now()
+);
+create table if not exists public.expenses (
+  id uuid primary key default gen_random_uuid(),
+  expense_date date not null default current_date,
+  category text not null, description text,
+  amount numeric(12,2) not null check (amount > 0),
+  supplier_id uuid references public.suppliers on delete set null,
+  vehicle_id uuid references public.vehicles on delete set null,
+  order_id uuid references public.orders on delete set null,
+  payment_method text not null default 'cash',
+  paid boolean not null default true, paid_at date,
+  reference text, notes text,
+  created_by uuid references public.profiles default auth.uid(),
+  created_at timestamptz not null default now()
+);
+create index if not exists expenses_date_idx on public.expenses (expense_date);
+
+alter table public.suppliers enable row level security;
+alter table public.vehicles  enable row level security;
+alter table public.expenses  enable row level security;
+do $$ declare t text; begin
+  foreach t in array array['suppliers','vehicles','expenses'] loop
+    execute format('drop policy if exists %I on public.%I', 'p_'||t||'_adm', t);
+    execute format('create policy %I on public.%I for all using (public.is_admin()) with check (public.is_admin())', 'p_'||t||'_adm', t);
+  end loop;
+end $$;
+
+update public.settings set data = jsonb_build_object(
+  'expense_categories', jsonb_build_array('خامات أكل','مشروبات','تغليف وكراتين','إيجار','مرتبات','توصيل ونقل','تسويق وإعلانات','كهرباء ومياه','بنزين','صيانة مركبات','تأمين وترخيص مركبات','مخالفات','شراء مركبة','أخرى')
+) || data where id = 1;

@@ -1,9 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { addDays, boxCount, dayLabel, dayShort, iso, num, NEXT, NEXT_LABEL, paidOf, STATUS, timeOnly, UNIT, money } from '../lib/util.js';
+import { addDays, boxCount, dayLabel, dayShort, fmtQty, iso, num, NEXT, NEXT_LABEL, paidOf, STATUS, timeOnly, UNIT, money } from '../lib/util.js';
 import { Badge, Empty } from '../ui.jsx';
-import { OrderModal } from './Orders.jsx';
 
 export function OrderCard({ o, onOpen }) {
   const { isAdmin, act, data } = useApp();
@@ -40,9 +39,8 @@ export function OrderCard({ o, onOpen }) {
 }
 
 export default function Today() {
-  const { data, isAdmin, alerts, go } = useApp();
+  const { data, isAdmin, alerts, go, openOrder } = useApp();
   const [day, setDay] = useState(iso());
-  const [open, setOpen] = useState(null);
   const today = iso();
   const days = Array.from({ length: 10 }, (_, i) => addDays(today, i));
   const live = (o) => o.status !== 'cancelled';
@@ -86,13 +84,12 @@ export default function Today() {
       {need.length > 0 && <div className="card" style={{ marginBottom: 14 }}>
         <div className="row"><h3 style={{ margin: 0 }}>الخامات المطلوبة للتحضير</h3>{shortCount > 0 ? <Badge kind="bad">{shortCount} ناقص</Badge> : <Badge kind="ok">المخزون يكفي</Badge>}<span className="sp" /><button className="btn sm" onClick={() => setShowNeed(!showNeed)}>{showNeed ? 'إخفاء' : 'عرض'}</button></div>
         {showNeed && <div className="tw" style={{ marginTop: 10 }}><table><thead><tr><th>الخامة</th><th className="num">المطلوب</th><th className="num">المتاح</th></tr></thead><tbody>
-          {need.map(({ mat, q, short }) => <tr key={mat.id}><td>{mat.name}</td><td className="num">{num(q)} {UNIT[mat.unit]}</td><td className={'num ' + (short ? 'bad-t b' : '')}>{num(mat.stock)} {UNIT[mat.unit]}</td></tr>)}
+          {need.map(({ mat, q, short }) => <tr key={mat.id}><td>{mat.name}</td><td className="num">{fmtQty(q, mat.unit)}</td><td className={'num ' + (short ? 'bad-t b' : '')}>{fmtQty(mat.stock, mat.unit)}</td></tr>)}
         </tbody></table></div>}
       </div>}
       <div className="grid">
-        {orders.length === 0 ? <Empty>مفيش أوردرات في اليوم ده</Empty> : orders.map((o) => <OrderCard key={o.id} o={o} onOpen={setOpen} />)}
+        {orders.length === 0 ? <Empty>مفيش أوردرات في اليوم ده</Empty> : orders.map((o) => <OrderCard key={o.id} o={o} onOpen={(x) => openOrder(x.id)} />)}
       </div>
-      {open && <OrderModal order={open} onClose={() => setOpen(null)} />}
     </>
   );
 }

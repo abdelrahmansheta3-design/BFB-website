@@ -3,8 +3,8 @@ export const iso = (d = new Date()) => {
   return z.toISOString().slice(0, 10);
 };
 export const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
-export const money = (n) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-export const num = (n) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+export const money = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; return (v < 0 ? '\u200E' : '') + v.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); };
+export const num = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; return (v < 0 ? '\u200E' : '') + v.toLocaleString('en-US', { maximumFractionDigits: 2 }); };
 const L = 'ar-AE-u-nu-latn';
 export const dayLabel = (s) => new Intl.DateTimeFormat(L, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(s + 'T12:00:00'));
 export const dayShort = (s) => new Intl.DateTimeFormat(L, { weekday: 'short' }).format(new Date(s + 'T12:00:00'));
@@ -31,3 +31,15 @@ export const paidOf = (data, orderId) => (data.payments || []).filter((p) => p.o
 export const boxCount = (o) => (o.order_items || []).reduce((s, i) => s + i.qty, 0);
 
 export const DEFAULT_PACKAGES = [{ people: 15, price: 1050 }, { people: 30, price: 2100 }, { people: 45, price: 3150 }, { people: 60, price: 4200 }];
+
+// كمية بوحدة واضحة: أقل من ١٠٠٠ بالجرام/المل، وأكتر بالكيلو/اللتر
+export const fmtQty = (n, unit) => {
+  const v = Number(n) || 0; const a = Math.abs(v);
+  if ((unit === 'g' || unit === 'ml') && a >= 1000) return `${num(v / 1000)} ${unit === 'g' ? 'كجم' : 'لتر'}`;
+  return `${num(v)} ${UNIT[unit] || ''}`.trim();
+};
+export const EXPENSE_CATS = ['خامات أكل', 'مشروبات', 'تغليف وكراتين', 'إيجار', 'مرتبات', 'توصيل ونقل', 'تسويق وإعلانات', 'كهرباء ومياه', 'بنزين', 'صيانة مركبات', 'تأمين وترخيص مركبات', 'مخالفات', 'شراء مركبة', 'أخرى'];
+export const VEHICLE_CATS = ['بنزين', 'صيانة مركبات', 'تأمين وترخيص مركبات', 'مخالفات', 'شراء مركبة', 'أخرى'];
+export const CAPITAL_CATS = ['شراء مركبة']; // أصول — مش بتتحسب في الإقفال إلا لو اخترتها
+export const SUPPLIER_KINDS = ['أكل', 'شرب', 'تغليف وكراتين', 'خدمات', 'مركبات', 'أخرى'];
+export const PAY_EXP = { cash: 'كاش', transfer: 'تحويل', cheque: 'شيك', card: 'كارت', credit: 'آجل' };

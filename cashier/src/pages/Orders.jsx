@@ -10,9 +10,11 @@ const blank = (s) => ({
   attributed_to: s.attribution_options?.[0] || '', notes: '', discount: 0, payment_method: 'cash',
 });
 
-export function OrderModal({ order, onClose }) {
-  const { data, settings, act, user } = useApp();
-  const isNew = !order;
+export function OrderView({ tabId, orderId }) {
+  const { data, settings, act, user, closeTab, replaceTab } = useApp();
+  const order = orderId ? data.orders.find((o) => o.id === orderId) : null;
+  const isNew = !orderId;
+  const onClose = () => closeTab(tabId);
   const [tab, setTab] = useState('details');
   const [f, setF] = useState(() => order ? { ...order } : blank(settings));
   const [items, setItems] = useState(() => order ? order.order_items.map((i) => ({ ...i })) : [{ box_id: data.boxes[0]?.id, box_name: data.boxes[0]?.name, qty: 10, unit_price: data.boxes[0]?.price || 0 }]);
@@ -44,13 +46,15 @@ export function OrderModal({ order, onClose }) {
       }
       return id;
     }, isNew ? 'الأوردر اتحفظ ✓' : 'التعديلات اتحفظت ✓');
-    if (ok) onClose();
+    if (ok && isNew) replaceTab(tabId, { kind: 'order', orderId: ok });
   };
   const remove = async () => { if (confirm('تمسح الأوردر ده نهائيًا؟')) { if (await act(() => api.deleteOrder(order.id), 'اتمسح')) onClose(); } };
   const cancel = async () => { if (confirm('تلغي الأوردر؟')) { if (await act(() => api.setStatus(order.id, 'cancelled'), 'اتلغى')) onClose(); } };
 
+  if (!isNew && !order) return <div className="empty">الأوردر ده اتمسح</div>;
   return (
-    <Modal wide title={isNew ? 'أوردر جديد' : `أوردر #${order.order_no}`} onClose={onClose}>
+    <div className="card" style={{ maxWidth: 1000 }}>
+      <div className="top"><h1>{isNew ? 'أوردر جديد' : `أوردر #${order.order_no}`}</h1><span className="sp" /><button className="btn" onClick={onClose}>إغلاق التاب ✕</button></div>
       {!isNew && <div className="tabs"><button className={'tab' + (tab === 'details' ? ' on' : '')} onClick={() => setTab('details')}>التفاصيل</button><button className={'tab' + (tab === 'pay' ? ' on' : '')} onClick={() => setTab('pay')}>الدفع</button></div>}
       {tab === 'details' && <>
         <div className="form">
@@ -108,7 +112,7 @@ export function OrderModal({ order, onClose }) {
         {isNew && <p className="muted small" style={{ marginTop: 8 }}>الأوردر هيتسجّل باسم: {f.attributed_to} · اتعمل بواسطة {user.full_name}</p>}
       </>}
       {tab === 'pay' && <PayPanel order={order} />}
-    </Modal>
+    </div>
   );
 }
 
@@ -156,9 +160,8 @@ function PayPanel({ order }) {
 }
 
 export default function Orders() {
-  const { data } = useApp();
+  const { data, openOrder, newOrder } = useApp();
   const [q, setQ] = useState(''); const [st, setSt] = useState('all'); const [scope, setScope] = useState('upcoming');
-  const [open, setOpen] = useState(undefined); // undefined=closed, null=new
   const today = iso();
   const rows = useMemo(() => data.orders.filter((o) => {
     if (scope === 'upcoming' && o.delivery_date < today) return false;
@@ -169,7 +172,7 @@ export default function Orders() {
   }).sort((a, b) => scope === 'past' ? b.delivery_date.localeCompare(a.delivery_date) : a.delivery_date.localeCompare(b.delivery_date) || (a.delivery_time || '').localeCompare(b.delivery_time || '')), [data, q, st, scope, today]);
   return (
     <>
-      <div className="top"><h1>الأوردرات</h1><span className="sp" /><button className="btn pri lg" onClick={() => setOpen(null)}>+ أوردر جديد</button></div>
+      <div className="top"><h1>الأوردرات</h1><span className="sp" /><button className="btn pri lg" onClick={newOrder}>+ أوردر جديد</button></div>
       <div className="row" style={{ marginBottom: 14 }}>
         <div className="tabs" style={{ margin: 0 }}>{[['upcoming', 'القادمة'], ['past', 'السابقة'], ['all', 'الكل']].map(([k, l]) => <button key={k} className={'tab' + (scope === k ? ' on' : '')} onClick={() => setScope(k)}>{l}</button>)}</div>
         <select value={st} onChange={(e) => setSt(e.target.value)} style={{ width: 150 }}><option value="all">كل الحالات</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
@@ -178,7 +181,7 @@ export default function Orders() {
       <div className="card tw">
         {rows.length === 0 ? <Empty>مفيش أوردرات</Empty> : <table><thead><tr><th>#</th><th>التسليم</th><th>العميل</th><th className="num">بوكسات</th><th className="num">الإجمالي</th><th>الدفع</th><th>باسم</th><th>الحالة</th></tr></thead><tbody>
           {rows.map((o) => { const paid = paidOf(data, o.id); const pk = paid >= o.total - 0.01 ? ['مدفوع', 'ok'] : paid > 0 ? ['جزئي', 'warn'] : ['غير مدفوع', 'bad']; return (
-            <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => setOpen(o)}>
+            <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => openOrder(o.id)}>
               <td className="muted">{o.order_no}</td><td>{dateShort(o.delivery_date)} <span className="muted small">{timeOnly(o.delivery_time)}</span></td>
               <td><b>{o.company || o.customer_name}</b>{o.company && <div className="muted small">{o.customer_name}</div>}</td>
               <td className="num">{boxCount(o)}</td><td className="num b">{money(o.total)}</td><td><Badge kind={pk[1]}>{pk[0]}</Badge></td>
@@ -186,7 +189,6 @@ export default function Orders() {
             </tr>); })}
         </tbody></table>}
       </div>
-      {open !== undefined && <OrderModal order={open} onClose={() => setOpen(undefined)} />}
     </>
   );
 }

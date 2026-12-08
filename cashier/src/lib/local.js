@@ -11,7 +11,7 @@ const ls = {
 const KEY = 'bfb_demo_v1';
 const SES = 'bfb_demo_session';
 let db = null;
-const load = () => { if (!db) { try { db = JSON.parse(ls.get(KEY)); } catch { /* */ } } if (!db) { db = seedData(); save(); } return db; };
+const load = () => { if (!db) { try { db = JSON.parse(ls.get(KEY)); } catch { /* */ } } if (!db) { db = seedData(); save(); } ['suppliers', 'vehicles', 'expenses'].forEach((k) => { db[k] ||= []; }); return db; };
 const save = () => ls.set(KEY, JSON.stringify(db));
 const me = () => load().profiles.find((p) => p.id === ls.get(SES));
 const isAdmin = () => ['owner', 'manager'].includes(me()?.role);
@@ -45,7 +45,7 @@ export const local = {
   async load() {
     const d = load(); const admin = isAdmin();
     const out = { settings: d.settings, boxes: d.boxes, box_items: d.box_items, materials: d.materials, orders: d.orders, stock_movements: d.stock_movements.slice(0, 300) };
-    if (admin) Object.assign(out, { payments: d.payments, dues: d.dues, employees: d.employees, hr_adjustments: d.hr_adjustments, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300) });
+    if (admin) Object.assign(out, { payments: d.payments, dues: d.dues, employees: d.employees, hr_adjustments: d.hr_adjustments, suppliers: d.suppliers, vehicles: d.vehicles, expenses: d.expenses, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300) });
     return JSON.parse(JSON.stringify(out));
   },
   async saveRow(table, row) {

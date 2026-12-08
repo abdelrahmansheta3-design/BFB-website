@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, isDemo } from './lib/api.js';
 import { iso, stockState, ROLE } from './lib/util.js';
 import Login from './pages/Login.jsx';
@@ -12,6 +12,9 @@ import Team from './pages/Team.jsx';
 import Activity from './pages/Activity.jsx';
 import Reports from './pages/Reports.jsx';
 import Settings from './pages/Settings.jsx';
+import Expenses from './pages/Expenses.jsx';
+import Closing from './pages/Closing.jsx';
+import { OrderView } from './pages/Orders.jsx';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -22,6 +25,8 @@ const PAGES = [
   { id: 'inventory', ic: '📦', label: 'المخزون', C: Inventory },
   { id: 'recipes', ic: '🍱', label: 'البوكسات', C: Recipes },
   { id: 'dues', ic: '💰', label: 'المدفوعات', C: Dues, admin: true },
+  { id: 'expenses', ic: '💳', label: 'المصاريف والموردين', C: Expenses, admin: true },
+  { id: 'closing', ic: '🧮', label: 'الإقفال (الربح)', C: Closing, admin: true },
   { id: 'reports', ic: '📈', label: 'التقارير', C: Reports, admin: true },
   { id: 'hr', ic: '👥', label: 'الموارد البشرية', C: HR, admin: true },
   { id: 'team', ic: '🔑', label: 'المستخدمين', C: Team, admin: true },
@@ -32,7 +37,9 @@ const PAGES = [
 export default function App() {
   const [user, setUser] = useState(undefined);
   const [data, setData] = useState(null);
-  const [page, setPage] = useState('today');
+  const [tabs, setTabs] = useState([{ id: 'page:today', kind: 'page', page: 'today' }]);
+  const [active, setActive] = useState('page:today');
+  const seq = useRef(0);
   const [toast, setToast] = useState(null);
 
   const flash = useCallback((msg, err) => { setToast({ msg, err }); setTimeout(() => setToast(null), err ? 4500 : 2200); }, []);
@@ -47,6 +54,26 @@ export default function App() {
     document.addEventListener('visibilitychange', f);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', f); };
   }, [user, refresh]);
+
+  const openTab = useCallback((spec) => {
+    setTabs((t) => (t.some((x) => x.id === spec.id) ? t : [...t, spec])); setActive(spec.id);
+  }, []);
+  const openPage = useCallback((page) => openTab({ id: 'page:' + page, kind: 'page', page }), [openTab]);
+  const openOrder = useCallback((orderId) => openTab({ id: 'order:' + orderId, kind: 'order', orderId }), [openTab]);
+  const newOrder = useCallback(() => openTab({ id: 'order:new:' + ++seq.current, kind: 'order', orderId: null }), [openTab]);
+  const closeTab = useCallback((id) => {
+    setTabs((t) => {
+      const i = t.findIndex((x) => x.id === id); if (i < 0 || t.length === 1) return t;
+      const rest = t.filter((x) => x.id !== id);
+      setActive((a) => (a === id ? rest[Math.min(i, rest.length - 1)].id : a));
+      return rest;
+    });
+  }, []);
+  const replaceTab = useCallback((oldId, spec) => {
+    const id = spec.kind === 'order' ? 'order:' + spec.orderId : oldId;
+    setTabs((t) => { const rest = t.filter((x) => x.id !== id || x.id === oldId); return rest.map((x) => (x.id === oldId ? { ...spec, id } : x)); });
+    setActive(id);
+  }, []);
 
   const isAdmin = ['owner', 'manager'].includes(user?.role);
   const settings = data?.settings?.data || {};
@@ -65,19 +92,25 @@ export default function App() {
   if (!user) return <Login onDone={setUser} />;
 
   const pages = PAGES.filter((p) => !p.admin || isAdmin);
-  const Cur = (pages.find((p) => p.id === page) || pages[0]).C;
+  const activeTab = tabs.find((t) => t.id === active) || tabs[0];
+  const page = activeTab.kind === 'page' ? activeTab.page : null;
+  const tabTitle = (t) => {
+    if (t.kind === 'page') return PAGES.find((p) => p.id === t.page)?.label;
+    const o = data?.orders.find((x) => x.id === t.orderId);
+    return o ? `أوردر #${o.order_no}` : 'أوردر جديد';
+  };
   const badge = (id) => id === 'inventory' ? alerts.low.length : id === 'dues' ? alerts.dueToday.length + alerts.overdue.length : 0;
-  const ctx = { user, isAdmin, data, settings, refresh, act, flash, alerts, go: setPage };
+  const ctx = { user, isAdmin, data, settings, refresh, act, flash, alerts, go: openPage, openPage, openOrder, newOrder, closeTab, replaceTab };
 
   return (
     <Ctx.Provider value={ctx}>
       {isDemo && <div className="demo">وضع التجربة — البيانات على المتصفح بس. لتشغيل النظام الحقيقي اربطه بـ Supabase (راجع README)</div>}
-      <div className="app">
+      <div className={'app' + (isAdmin ? '' : ' big')}>
         <aside className="side">
           <div className="brand"><img src="logo.jpg" alt="BFB" /><div><b>BFB</b><small>Breakfast Box · الكاشير</small></div></div>
           <nav className="nav">
             {pages.map((p) => (
-              <a key={p.id} href="#" className={page === p.id ? 'on' : ''} onClick={(e) => { e.preventDefault(); setPage(p.id); }}>
+              <a key={p.id} href="#" className={page === p.id ? 'on' : ''} onClick={(e) => { e.preventDefault(); openPage(p.id); }}>
                 <span className="ic">{p.ic}</span>{p.label}
                 {badge(p.id) > 0 && <span className="badge red">{badge(p.id)}</span>}
               </a>
@@ -85,11 +118,19 @@ export default function App() {
           </nav>
           <div className="me">
             <b>{user.full_name}</b><span className="muted">{ROLE[user.role]}</span>
-            <button className="btn sm" onClick={async () => { await api.signOut(); setUser(null); setData(null); }}>خروج</button>
+            <button className="btn sm" onClick={async () => { await api.signOut(); setUser(null); setData(null); setTabs([{ id: 'page:today', kind: 'page', page: 'today' }]); setActive('page:today'); }}>خروج</button>
           </div>
         </aside>
         <main className="main">
-          {!data ? <div className="empty">بيحمّل…</div> : <Cur />}
+          {tabs.length > 1 && <div className="tabbar">{tabs.map((t) => (
+            <div key={t.id} className={'tabi' + (t.id === active ? ' on' : '')} onClick={() => setActive(t.id)} onAuxClick={(e) => e.button === 1 && closeTab(t.id)}>
+              <span>{t.kind === 'order' ? '🧾 ' : ''}{tabTitle(t)}</span>
+              <button aria-label="إغلاق" onClick={(e) => { e.stopPropagation(); closeTab(t.id); }}>✕</button>
+            </div>))}</div>}
+          {!data ? <div className="empty">بيحمّل…</div> : tabs.map((t) => {
+            const C = t.kind === 'page' ? PAGES.find((p) => p.id === t.page)?.C : null;
+            return <div key={t.id} style={{ display: t.id === active ? 'block' : 'none' }}>{t.kind === 'page' ? (C && <C />) : <OrderView tabId={t.id} orderId={t.orderId} />}</div>;
+          })}
         </main>
       </div>
       {toast && <div className={'toast' + (toast.err ? ' err' : '')}>{toast.msg}</div>}

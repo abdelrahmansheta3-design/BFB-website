@@ -3,11 +3,10 @@ import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { dateShort, iso, money, PAY, paidOf } from '../lib/util.js';
 import { Badge, Empty } from '../ui.jsx';
-import { OrderModal } from './Orders.jsx';
 
 export default function Dues() {
-  const { data, act } = useApp();
-  const [open, setOpen] = useState(null); const [method, setMethod] = useState('transfer');
+  const { data, act, openOrder } = useApp();
+  const [method, setMethod] = useState('transfer');
   const today = iso();
   const dues = data.dues.filter((d) => !d.paid).sort((a, b) => a.due_date.localeCompare(b.due_date));
   const total = dues.reduce((s, d) => s + Number(d.amount), 0);
@@ -31,14 +30,13 @@ export default function Dues() {
         {dues.length === 0 ? <Empty>مفيش مستحقات 🎉</Empty> : <table><thead><tr><th>الميعاد</th><th>الأوردر</th><th className="num">المبلغ</th><th /></tr></thead><tbody>
           {dues.map((d) => { const o = ord(d.order_id); const late = d.due_date < today; return (
             <tr key={d.id}><td><Badge kind={late ? 'bad' : d.due_date === today ? 'warn' : 'gray'}>{d.due_date === today ? 'النهاردة' : dateShort(d.due_date)}{late && ' · متأخر'}</Badge></td>
-              <td><a href="#" onClick={(e) => { e.preventDefault(); setOpen(o); }}>#{o?.order_no} — {o?.company || o?.customer_name}</a></td>
+              <td><a href="#" onClick={(e) => { e.preventDefault(); openOrder(o.id); }}>#{o?.order_no} — {o?.company || o?.customer_name}</a></td>
               <td className="num b">{money(d.amount)}</td><td><button className="btn sm ok" onClick={() => pay(d)}>اتدفع ✓</button></td></tr>); })}
         </tbody></table>}
       </div>
       {unpaidOrders.length > 0 && <div className="card tw"><h3>أوردرات غير مدفوعة ومن غير ميعاد</h3><table><tbody>
-        {unpaidOrders.map((o) => <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => setOpen(o)}><td>#{o.order_no}</td><td>{o.company || o.customer_name}</td><td>{dateShort(o.delivery_date)}</td><td className="num b bad-t">{money(o.total - paidOf(data, o.id))}</td></tr>)}
+        {unpaidOrders.map((o) => <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => openOrder(o.id)}><td>#{o.order_no}</td><td>{o.company || o.customer_name}</td><td>{dateShort(o.delivery_date)}</td><td className="num b bad-t">{money(o.total - paidOf(data, o.id))}</td></tr>)}
       </tbody></table></div>}
-      {open && <OrderModal order={open} onClose={() => setOpen(null)} />}
     </>
   );
 }

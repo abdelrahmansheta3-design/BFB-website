@@ -1,19 +1,24 @@
 import React, { useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { CAT, dateTime, matCostPerUnit, money, num, stockState, UNIT } from '../lib/util.js';
+import { CAT, dateTime, fmtQty, matCostPerUnit, money, num, stockState, UNIT } from '../lib/util.js';
 import { Badge, Empty, Field, Modal } from '../ui.jsx';
 
 function Receive({ m, onClose }) {
   const { act } = useApp(); const [q, setQ] = useState(''); const [note, setNote] = useState('');
+  const bulk = m.unit !== 'pcs'; const [big, setBig] = useState(bulk);
+  const mult = bulk && big ? 1000 : 1; const qty = (Number(q) || 0) * mult;
+  const bigLabel = m.unit === 'g' ? 'كجم' : 'لتر';
   return (
     <Modal title={`استلام: ${m.name}`} onClose={onClose}>
-      <p className="muted small" style={{ marginBottom: 10 }}>المتاح دلوقتي: <b>{num(m.stock)} {UNIT[m.unit]}</b></p>
+      <p className="muted" style={{ marginBottom: 12 }}>المتاح دلوقتي: <b>{fmtQty(m.stock, m.unit)}</b></p>
+      {bulk && <div className="tabs"><button className={'tab' + (big ? ' on' : '')} onClick={() => setBig(true)}>بال{bigLabel}</button><button className={'tab' + (!big ? ' on' : '')} onClick={() => setBig(false)}>بال{UNIT[m.unit]}</button></div>}
       <div className="form">
-        <Field label={`الكمية المستلمة (${UNIT[m.unit]})`} req><input type="number" min="0" autoFocus value={q} onChange={(e) => setQ(e.target.value)} /></Field>
-        <Field label="ملاحظة (رقم فاتورة / مورد)"><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <Field label={`الكمية المستلمة (${bulk ? (big ? bigLabel : UNIT[m.unit]) : 'قطعة'})`} req><input type="number" inputMode="decimal" min="0" step={bulk ? 'any' : 1} autoFocus value={q} onChange={(e) => setQ(e.target.value)} style={{ fontSize: 24, fontWeight: 700 }} /></Field>
+        <Field label="ملاحظة (رقم فاتورة / المورد)"><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       </div>
-      <div className="row" style={{ marginTop: 16 }}><span className="sp" /><button className="btn pri lg" onClick={async () => { if (await act(() => api.receiveStock(m.id, Number(q), note), 'اتضاف للمخزون ✓')) onClose(); }}>تأكيد الاستلام</button></div>
+      {qty > 0 && <div className="banner info" style={{ marginTop: 12 }}>هيتضاف <b>{fmtQty(qty, m.unit)}</b> — المتاح بعد الاستلام: <b>{fmtQty(Number(m.stock) + qty, m.unit)}</b></div>}
+      <div className="row" style={{ marginTop: 16 }}><span className="sp" /><button className="btn pri lg" disabled={!(qty > 0)} onClick={async () => { if (await act(() => api.receiveStock(m.id, qty, note), 'اتضاف للمخزون ✓')) onClose(); }}>تأكيد الاستلام</button></div>
     </Modal>
   );
 }
@@ -54,7 +59,8 @@ function Edit({ m, onClose }) {
 export default function Inventory() {
   const { data, isAdmin, alerts } = useApp();
   const [cat, setCat] = useState('all'); const [rec, setRec] = useState(null); const [edit, setEdit] = useState(undefined); const [tab, setTab] = useState('stock');
-  const list = data.materials.filter((m) => (isAdmin || m.active) && (cat === 'all' || m.category === cat) && (isAdmin ? true : m.active));
+  const [q, setQ] = useState('');
+  const list = data.materials.filter((m) => (isAdmin || m.active) && (cat === 'all' || m.category === cat) && (!q.trim() || m.name.includes(q.trim()))).sort((a, b) => (stockState(a) === 'ok') - (stockState(b) === 'ok') || a.name.localeCompare(b.name));
   const kindOf = { receive: ['استلام', 'ok'], consume: ['استهلاك', 'gray'], return: ['إرجاع', ''], adjust: ['جرد', 'warn'] };
   return (
     <>
@@ -64,20 +70,29 @@ export default function Inventory() {
         {[['all', 'الكل'], ['food', 'أكل'], ['packaging', 'تغليف']].map(([k, l]) => <button key={k} className={'tab' + (cat === k && tab === 'stock' ? ' on' : '')} onClick={() => { setCat(k); setTab('stock'); }}>{l}</button>)}
         {isAdmin && <button className={'tab' + (tab === 'log' ? ' on' : '')} onClick={() => setTab('log')}>الحركات</button>}
       </div>
-      {tab === 'stock' ? <div className="card tw">
+      {tab === 'stock' && <input placeholder="🔍 دوّر على خامة…" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 12, maxWidth: 360 }} />}
+      {tab === 'stock' && !isAdmin ? <div className="mcards">
+        {list.map((m) => { const st = stockState(m); return (
+          <div key={m.id} className={'mcard ' + st}>
+            <div className="mn">{m.name}</div>
+            <div className="mq">{fmtQty(m.stock, m.unit)}</div>
+            <div>{st === 'out' ? <Badge kind="bad">خلص</Badge> : st === 'low' ? <Badge kind="warn">قرّب يخلص</Badge> : <Badge kind="ok">تمام</Badge>}</div>
+            <button className="btn pri" onClick={() => setRec(m)}>+ استلام</button>
+          </div>); })}
+      </div> : tab === 'stock' ? <div className="card tw">
         {list.length === 0 ? <Empty>مفيش خامات</Empty> : <table><thead><tr><th>الخامة</th><th className="num">المتاح</th><th className="num">حد التنبيه</th><th>الحالة</th>{isAdmin && <th className="num">التكلفة/وحدة</th>}<th /></tr></thead><tbody>
           {list.map((m) => { const s = stockState(m); return (
             <tr key={m.id} style={{ opacity: m.active ? 1 : .5 }}>
               <td><b>{m.name}</b>{m.category === 'packaging' && <> <Badge kind="gray">تغليف</Badge></>}</td>
-              <td className={'num b ' + (s === 'out' ? 'bad-t' : s === 'low' ? 'warn-t' : '')}>{num(m.stock)} <span className="muted small">{UNIT[m.unit]}</span></td>
-              <td className="num muted">{m.min_stock ? num(m.min_stock) : '—'}</td>
+              <td className={'num b ' + (s === 'out' ? 'bad-t' : s === 'low' ? 'warn-t' : '')}>{fmtQty(m.stock, m.unit)}</td>
+              <td className="num muted">{m.min_stock ? fmtQty(m.min_stock, m.unit) : '—'}</td>
               <td>{s === 'out' ? <Badge kind="bad">خلص</Badge> : s === 'low' ? <Badge kind="warn">قرّب يخلص</Badge> : <Badge kind="ok">تمام</Badge>}</td>
               {isAdmin && <td className="num muted small">{money(matCostPerUnit(m) * (m.unit === 'pcs' ? 1 : 1000))} / {m.unit === 'pcs' ? 'قطعة' : m.unit === 'g' ? 'كجم' : 'لتر'}</td>}
               <td><div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn sm pri" onClick={() => setRec(m)}>+ استلام</button>{isAdmin && <button className="btn sm" onClick={() => setEdit(m)}>تعديل</button>}</div></td>
             </tr>); })}
         </tbody></table>}
       </div> : <div className="card tw"><table><thead><tr><th>الوقت</th><th>الخامة</th><th>النوع</th><th className="num">الكمية</th><th>بواسطة</th><th>ملاحظة</th></tr></thead><tbody>
-        {data.stock_movements.map((s) => { const m = data.materials.find((x) => x.id === s.material_id); const k = kindOf[s.kind]; return <tr key={s.id}><td className="small">{dateTime(s.created_at)}</td><td>{m?.name}</td><td><Badge kind={k[1]}>{k[0]}</Badge></td><td className={'num b ' + (s.delta < 0 ? 'bad-t' : 'ok-t')}>{s.delta > 0 ? '+' : ''}{num(s.delta)}</td><td className="small">{s.created_by_name}</td><td className="small muted">{s.note}</td></tr>; })}
+        {data.stock_movements.map((s) => { const m = data.materials.find((x) => x.id === s.material_id); const k = kindOf[s.kind]; return <tr key={s.id}><td className="small">{dateTime(s.created_at)}</td><td>{m?.name}</td><td><Badge kind={k[1]}>{k[0]}</Badge></td><td className={'num b ' + (s.delta < 0 ? 'bad-t' : 'ok-t')}>{s.delta > 0 ? '+' : ''}{fmtQty(s.delta, m?.unit)}</td><td className="small">{s.created_by_name}</td><td className="small muted">{s.note}</td></tr>; })}
       </tbody></table></div>}
       {rec && <Receive m={rec} onClose={() => setRec(null)} />}
       {edit !== undefined && <Edit m={edit} onClose={() => setEdit(undefined)} />}

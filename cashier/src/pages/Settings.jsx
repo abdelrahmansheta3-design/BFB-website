@@ -4,7 +4,7 @@ import { api } from '../lib/api.js';
 import { isDemo } from '../lib/api.js';
 import { local } from '../lib/local.js';
 import { Field } from '../ui.jsx';
-import { DEFAULT_PACKAGES } from '../lib/util.js';
+import { DEFAULT_PACKAGES, EXPENSE_CATS } from '../lib/util.js';
 
 export default function Settings() {
   const { settings, act } = useApp();
@@ -28,6 +28,7 @@ export default function Settings() {
         <div className="card"><h3>الأوردر باسم مين (سطر لكل اسم)</h3><textarea rows={6} value={list('attribution_options')} onChange={setList('attribution_options')} /></div>
         <div className="card"><h3>مصادر العملاء — تراكينج (سطر لكل مصدر)</h3><textarea rows={6} value={list('source_options')} onChange={setList('source_options')} /></div>
       </div>
+      <div className="card"><h3>بنود المصاريف (سطر لكل بند)</h3><textarea rows={7} value={(f.expense_categories || EXPENSE_CATS).join('\n')} onChange={setList('expense_categories')} /></div>
       {isDemo && <div className="card"><h3>وضع التجربة</h3><button className="btn bad" onClick={() => { if (confirm('تمسح كل بيانات التجربة وترجع للبداية؟')) { local.reset(); location.reload(); } }}>إعادة ضبط بيانات التجربة</button></div>}
     </>
   );

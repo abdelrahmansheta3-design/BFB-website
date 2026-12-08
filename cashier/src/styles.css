@@ -118,3 +118,57 @@ tfoot td{font-weight:700;background:var(--cream)}
   .main{padding-bottom:100px}
 }
 @media print{.side,.btn,.demo{display:none!important}.app{display:block}}
+
+/* ---- طباعة / PDF ---- */
+#print-root{display:none}
+@media print{
+  body.printing #root,body.printing .toast{display:none!important}
+  body.printing #print-root{display:block;padding:8mm;color:#2B1A10;font-size:12px}
+  #print-root .pr-head{display:flex;align-items:center;gap:14px;border-bottom:3px solid #F06101;padding-bottom:10px;margin-bottom:14px}
+  #print-root .pr-head img{width:56px;height:56px;border-radius:8px}
+  #print-root .pr-head div{flex:1}#print-root h1{font-size:20px}#print-root .pr-head p{color:#8A7667}
+  #print-root h2{font-size:14px;margin:16px 0 6px;color:#C24D00}
+  #print-root table{width:100%;border-collapse:collapse;margin-bottom:8px}
+  #print-root th{background:#F06101;color:#fff;padding:5px 8px;font-size:11px}
+  #print-root td{border-bottom:1px solid #eadfd3;padding:5px 8px}
+  #print-root tr.bold td{font-weight:700;background:#FFF1E6}
+  #print-root .pr-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+  #print-root .pr-sum div{border:1px solid #eadfd3;border-radius:8px;padding:8px 10px}
+  #print-root .pr-sum small{display:block;color:#8A7667}#print-root .pr-sum b{font-size:16px}
+  #print-root .pr-sum .good b{color:#2E8B57}#print-root .pr-sum .bad b{color:#C8372D}
+  @page{size:A4;margin:8mm}
+}
+
+/* ---- تابات ---- */
+.tabbar{display:flex;gap:6px;overflow-x:auto;margin:-8px 0 16px;padding-bottom:4px;position:sticky;top:0;background:var(--cream);z-index:20;padding-top:8px}
+.tabi{display:flex;align-items:center;gap:8px;padding:7px 8px 7px 14px;border-radius:12px 12px 0 0;border:1px solid var(--line);border-bottom:2px solid transparent;background:#fff;cursor:pointer;white-space:nowrap;font-weight:600;font-size:14px}
+.tabi.on{border-bottom-color:var(--brand);color:var(--brand-dark);background:var(--brand-soft)}
+.tabi button{border:0;background:none;cursor:pointer;color:var(--muted);border-radius:6px;width:22px;height:22px}
+.tabi button:hover{background:#f3dccb;color:var(--bad)}
+/* ---- واجهة الكاشير: أكبر وأوضح ---- */
+.app.big{font-size:17px}
+.app.big .btn{padding:12px 20px;border-radius:14px}.app.big .btn.sm{padding:9px 14px;font-size:15px}
+.app.big .order .time{font-size:26px}.app.big .order .line{font-size:17px}
+.app.big .nav a{padding:14px}
+
+/* ---- الإقفال ---- */
+.split{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;align-items:start}
+.split .result{position:sticky;top:60px}
+.chk{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:10px;cursor:pointer}
+.chk:hover{background:var(--cream)}
+.chk input{width:18px;height:18px;accent-color:var(--brand)}
+.chk span{flex:1}.chk b{font-weight:600;color:var(--muted)}
+.sub{margin-inline-start:26px;border-inline-start:2px solid var(--line);padding-inline-start:10px;margin-top:4px}
+.pick{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px}
+.verdict{text-align:center}.verdict .big{font-size:26px;font-weight:700;margin:4px 0}.verdict .amt{font-size:42px;font-weight:700;line-height:1.1}.verdict .amt small{font-size:16px}
+.verdict.win{background:#E8F6EE;border-color:#B8E0C8;color:#1c6b42}.verdict.lose{background:#FDE7E4;border-color:#F3B7B0;color:#8d211a}
+tr.hl td{background:var(--cream)}
+@media(max-width:1000px){.split{grid-template-columns:1fr}.split .result{position:static;order:-1}}
+
+/* ---- كروت المخزون للكاشير ---- */
+.mcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.mcard{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:8px;text-align:center;box-shadow:var(--shadow);border-top:5px solid var(--ok)}
+.mcard.low{border-top-color:var(--warn)}.mcard.out{border-top-color:var(--bad)}
+.mcard .mn{font-weight:600;min-height:2.6em;display:flex;align-items:center;justify-content:center}
+.mcard .mq{font-size:30px;font-weight:700;line-height:1.1;color:var(--ink)}
+.mcard.low .mq{color:var(--warn)}.mcard.out .mq{color:var(--bad)}
