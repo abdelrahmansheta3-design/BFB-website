@@ -4,9 +4,9 @@ import { uid } from './util.js';
 
 const mem = {};
 const ls = {
-  get: (k) => { try { return localStorage.getItem(k); } catch { return mem[k] ?? null; } },
-  set: (k, v) => { try { localStorage.setItem(k, v); } catch { mem[k] = v; } },
-  del: (k) => { try { localStorage.removeItem(k); } catch { delete mem[k]; } },
+  get: (k) => { let v = null; try { v = localStorage.getItem(k); } catch { /* */ } return v ?? mem[k] ?? null; },
+  set: (k, v) => { mem[k] = v; try { localStorage.setItem(k, v); } catch { /* */ } },
+  del: (k) => { delete mem[k]; try { localStorage.removeItem(k); } catch { /* */ } },
 };
 const KEY = 'bfb_demo_v1';
 const SES = 'bfb_demo_session';
