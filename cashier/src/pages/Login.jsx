@@ -13,7 +13,7 @@ export default function Login({ onDone }) {
   return (
     <div className="login">
       <div className="card">
-        <img src="/logo.jpg" alt="BFB Breakfast Box" />
+        <img src="logo.jpg" alt="BFB Breakfast Box" />
         <h2>{first ? 'إنشاء حساب المالك' : 'أهلاً بيك'}</h2>
         <p className="muted small">{first ? 'أول حساب بيتعمل بيبقى المالك بكل الصلاحيات' : 'سجّل دخولك عشان تبدأ'}</p>
         <form onSubmit={submit}>

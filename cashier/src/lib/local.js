@@ -2,12 +2,18 @@
 import { seedData } from './seed.js';
 import { uid } from './util.js';
 
+const mem = {};
+const ls = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return mem[k] ?? null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { mem[k] = v; } },
+  del: (k) => { try { localStorage.removeItem(k); } catch { delete mem[k]; } },
+};
 const KEY = 'bfb_demo_v1';
 const SES = 'bfb_demo_session';
 let db = null;
-const load = () => { if (!db) { try { db = JSON.parse(localStorage.getItem(KEY)); } catch { /* */ } } if (!db) { db = seedData(); save(); } return db; };
-const save = () => localStorage.setItem(KEY, JSON.stringify(db));
-const me = () => load().profiles.find((p) => p.id === localStorage.getItem(SES));
+const load = () => { if (!db) { try { db = JSON.parse(ls.get(KEY)); } catch { /* */ } } if (!db) { db = seedData(); save(); } return db; };
+const save = () => ls.set(KEY, JSON.stringify(db));
+const me = () => load().profiles.find((p) => p.id === ls.get(SES));
 const isAdmin = () => ['owner', 'manager'].includes(me()?.role);
 const need = (ok) => { if (!ok) throw new Error('مش مسموح'); };
 
@@ -32,10 +38,10 @@ export const local = {
   async signIn(username, password) {
     const p = load().profiles.find((x) => x.username === username.trim().toLowerCase() && x.password === password && x.active);
     if (!p) throw new Error('اسم المستخدم أو كلمة السر غلط');
-    localStorage.setItem(SES, p.id); log('login'); save(); return strip(p);
+    ls.set(SES, p.id); log('login'); save(); return strip(p);
   },
   async signUpFirst() { throw new Error('وضع التجربة: استخدم owner / 1234'); },
-  async signOut() { log('logout'); save(); localStorage.removeItem(SES); },
+  async signOut() { log('logout'); save(); ls.del(SES); },
   async load() {
     const d = load(); const admin = isAdmin();
     const out = { settings: d.settings, boxes: d.boxes, box_items: d.box_items, materials: d.materials, orders: d.orders, stock_movements: d.stock_movements.slice(0, 300) };
@@ -94,6 +100,6 @@ export const local = {
   },
   async updateProfile(id, patch) { need(isAdmin()); const p = load().profiles.find((x) => x.id === id); Object.assign(p, patch); save(); },
   async log(action, details) { log(action, details); save(); },
-  reset() { localStorage.removeItem(KEY); db = null; },
+  reset() { ls.del(KEY); db = null; },
 };
 const strip = ({ password, ...p }) => p;
