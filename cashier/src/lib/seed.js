@@ -1,0 +1,92 @@
+import { uid, iso, addDays } from './util.js';
+
+// خامات من جداول التكلفة اللي بعتها. السعر لكل 1000 (كجم/لتر) أو لكل قطعة.
+const M = (name, unit, price, per, extra = {}) => ({
+  id: uid(), name, unit, category: 'food', stock: 0, min_stock: 0,
+  purchase_price: price, price_per: per, supplier: '', notes: '', active: true, ...extra,
+});
+export function seedData() {
+  const m = {
+    nuts: M('مكسرات مشكلة (كاجو + لوز + فستق)', 'g', 70, 1000),
+    straw: M('فراولة', 'g', 24, 1000),
+    kiwi: M('كيوي', 'g', 18, 1000),
+    pine: M('أناناس', 'g', 12, 1000),
+    melon: M('شمام / كنتالوب', 'g', 8, 1000),
+    cookies: M('كوكيز', 'pcs', 2.5, 1),
+    toast: M('خبز توست', 'pcs', 0.3, 1),
+    feno: M('رغيف فينو / ساندوتش سمسم طويل', 'pcs', 2.5, 1),
+    turkey: M('تركي مدخن / لانشون', 'g', 45, 1000),
+    cheese: M('جبنة شرائح', 'g', 40, 1000),
+    lettuce: M('خس', 'g', 12, 1000),
+    tomato: M('طماطم', 'g', 8, 1000),
+    mayo: M('مايونيز / صوص خفيف', 'g', 18, 1000),
+    juice: M('عصير برتقال', 'ml', 8, 1000),
+    olives: M('زيتون أخضر', 'g', 25.98, 1000),
+    cherry: M('طماطم كرزية', 'g', 31.96, 1000),
+    cheddar: M('شيدر مكعبات', 'g', 84.95, 1000),
+    cucumber: M('خيار', 'g', 17.96, 1000),
+    minicake: M('ميني كيك', 'g', 42.58, 1000),
+    honey: M('عسل', 'g', 67.16, 1000),
+    jam: M('مربى', 'g', 37.27, 1000),
+    butter: M('زبدة', 'g', 64.95, 1000),
+    cream: M('قشطة', 'g', 35.56, 1000),
+    samit: M('سميط', 'pcs', 4.49, 1),
+    // تغليف (أسعار تقديرية، عدّلها)
+    outer: M('بوكس خارجي', 'pcs', 0, 1, { category: 'packaging' }),
+    c88: M('علبة 8×8 سم', 'pcs', 0, 1, { category: 'packaging' }),
+    bottle: M('زجاجة عصير', 'pcs', 0, 1, { category: 'packaging' }),
+    napkin: M('مناديل', 'pcs', 0, 1, { category: 'packaging' }),
+  };
+  const mk = (name, description, sort, price) => ({ id: uid(), name, description, price, active: true, sort });
+  const b1 = mk('بوكس ١ — توست', 'مكسرات + فواكه + كوكيز + ساندوتشات توست + عصير', 1, 35);
+  const b2 = mk('بوكس ٢ — فينو', 'نفس بوكس ١ بس بساندوتش فينو واحد طويل + طماطم', 2, 38);
+  const b3 = mk('بوكس ٣ — فطور تقليدي', 'زيتون + جبنة + شيدر + عسل + مربى + زبدة + قشطة + سميط', 3, 40);
+  const rec = (box, list) => list.map(([k, qty], i) => ({ id: uid(), box_id: box.id, material_id: m[k].id, qty, note: '', sort: i }));
+  const box_items = [
+    ...rec(b1, [['nuts', 60], ['straw', 35], ['kiwi', 30], ['pine', 35], ['melon', 40], ['cookies', 3], ['toast', 4], ['turkey', 60], ['cheese', 60], ['lettuce', 25], ['mayo', 20], ['juice', 200]]),
+    ...rec(b2, [['nuts', 60], ['straw', 35], ['kiwi', 30], ['pine', 35], ['melon', 40], ['cookies', 3], ['feno', 1], ['turkey', 80], ['cheese', 60], ['lettuce', 25], ['tomato', 40], ['mayo', 20], ['juice', 200]]),
+    ...rec(b3, [['olives', 30], ['cheese', 30], ['cherry', 40], ['cheddar', 20], ['cucumber', 40], ['minicake', 25], ['honey', 15], ['jam', 15], ['butter', 10], ['cream', 15], ['samit', 2], ['juice', 200]]),
+  ];
+  const profiles = [
+    { id: uid(), username: 'owner', full_name: 'المالك', role: 'owner', active: true, password: '1234' },
+    { id: uid(), username: 'manager', full_name: 'عبدالرحمن (مدير)', role: 'manager', active: true, password: '1234' },
+    { id: uid(), username: 'cashier', full_name: 'الكاشير', role: 'cashier', active: true, password: '1234' },
+  ];
+  // أوردرات تجريبية عشان تشوف الشكل
+  const today = iso();
+  const mkOrder = (n, o, items) => ({
+    id: uid(), order_no: n, company: '', customer_phone: '', receiver_name: '', receiver_phone: '', address: '', map_link: '',
+    delivery_time: '09:00', channel: 'واتساب', source: 'واتساب', attributed_to: 'عبدالرحمن', notes: '',
+    status: 'new', discount: 0, payment_method: 'cash', stock_consumed: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    ...o,
+    subtotal: items.reduce((s, i) => s + i.qty * i.unit_price, 0),
+    total: items.reduce((s, i) => s + i.qty * i.unit_price, 0) - (o.discount || 0),
+    order_items: items.map((i) => ({ id: uid(), ...i })),
+  });
+  const orders = [
+    mkOrder(1001, { customer_name: 'أحمد السيد', company: 'شركة النخبة للعقارات', receiver_name: 'منى', receiver_phone: '0501234567', address: 'برج الأفق، مكتب 1204، بزنس باي، دبي', delivery_date: today, delivery_time: '08:30', notes: 'من غير مكسرات في ٣ بوكسات', attributed_to: 'سوشيال ميديا', source: 'انستجرام' },
+      [{ box_id: b1.id, box_name: b1.name, qty: 10, unit_price: 35 }, { box_id: b3.id, box_name: b3.name, qty: 5, unit_price: 40 }]),
+    mkOrder(1002, { customer_name: 'سارة', company: 'مكتب الرؤية للمحاماة', receiver_name: 'سارة', receiver_phone: '0559876543', address: 'الخليج التجاري، دبي', delivery_date: today, delivery_time: '10:00', status: 'preparing' },
+      [{ box_id: b2.id, box_name: b2.name, qty: 8, unit_price: 38 }]),
+    mkOrder(1003, { customer_name: 'خالد المنصوري', company: 'مجموعة الأفق', receiver_name: 'خالد', receiver_phone: '0521112233', address: 'شارع الشيخ زايد، دبي', delivery_date: addDays(today, 1), delivery_time: '09:00', channel: 'مكالمة', payment_method: 'credit' },
+      [{ box_id: b1.id, box_name: b1.name, qty: 20, unit_price: 35 }]),
+    mkOrder(1004, { customer_name: 'نور', company: 'ستارت أب هب', delivery_date: addDays(today, 2), delivery_time: '09:30', source: 'ترشيح عميل' },
+      [{ box_id: b3.id, box_name: b3.name, qty: 12, unit_price: 40 }]),
+  ];
+  const dues = [{ id: uid(), order_id: orders[2].id, amount: orders[2].total, due_date: today, paid: false, paid_at: null, reminder_sent_at: null, notes: '' }];
+  const employees = [
+    { id: uid(), full_name: 'محمد (شيف)', job_title: 'شيف', phone: '', user_id: null, monthly_salary: 3000, start_date: addDays(today, -60), shift_start: '06:00', hours_per_day: 8, days_off: [0], active: true, notes: '' },
+  ];
+  // رصيد تجريبي (في النظام الحقيقي بيبدأ صفر وانت تدخله)
+  Object.values(m).forEach((x) => { x.stock = x.unit === 'pcs' ? 400 : 30000; x.min_stock = x.unit === 'pcs' ? 60 : 4000; });
+  m.cheddar.stock = 1500; m.honey.stock = 2500; m.toast.stock = 20;
+  return {
+    settings: { id: 1, data: {
+      reminder_email: '', attribution_options: ['عبدالرحمن', 'سوشيال ميديا', 'المالك'],
+      source_options: ['واتساب', 'مكالمة', 'انستجرام', 'تيك توك', 'سناب شات', 'فيسبوك', 'لينكد إن', 'جوجل', 'ترشيح عميل', 'عميل متكرر'],
+      commission_person: 'عبدالرحمن', commission_per_box: 0.5, commission_threshold: 1000, lead_hours: 48, currency: 'درهم',
+    } },
+    boxes: [b1, b2, b3], materials: Object.values(m), box_items, orders, payments: [], dues, employees, hr_adjustments: [],
+    stock_movements: [], activity_log: [], profiles,
+  };
+}

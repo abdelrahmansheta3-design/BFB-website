@@ -1,0 +1,71 @@
+import { supabase, tempClient } from './supabase.js';
+
+const email = (u) => `${u.trim().toLowerCase()}@bfb.local`;
+const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+
+async function profile() {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return null;
+  const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
+  return data && data.active ? data : null;
+}
+const isAdminRole = (r) => ['owner', 'manager'].includes(r);
+
+export const remote = {
+  mode: 'live',
+  session: profile,
+  async signIn(username, password) {
+    const { error } = await supabase.auth.signInWithPassword({ email: email(username), password });
+    if (error) throw new Error('اسم المستخدم أو كلمة السر غلط');
+    const p = await profile(); if (!p) throw new Error('الحساب لسه معلّق — اطلب من المدير يفعّله');
+    if (p.role === 'pending') throw new Error('الحساب لسه معلّق — اطلب من المدير يحدد دورك');
+    await supabase.rpc('log_event', { p_action: 'login' }); return p;
+  },
+  // أول حساب بيتعمل على النظام بيبقى المالك تلقائيًا
+  async signUpFirst(username, password, full_name) {
+    const { error } = await supabase.auth.signUp({ email: email(username), password, options: { data: { username, full_name } } });
+    if (error) throw new Error(error.message);
+    return this.signIn(username, password);
+  },
+  async signOut() { try { await supabase.rpc('log_event', { p_action: 'logout' }); } catch { /* */ } await supabase.auth.signOut(); },
+  async load() {
+    const p = await profile(); const admin = isAdminRole(p?.role);
+    const sel = (t, q = '*') => supabase.from(t).select(q);
+    const jobs = {
+      settings: sel('settings').then(ok), boxes: sel('boxes').order('sort').then(ok), box_items: sel('box_items').order('sort').then(ok),
+      materials: sel('materials').order('name').then(ok), orders: sel('orders', '*, order_items(*)').order('delivery_date', { ascending: false }).limit(1000).then(ok),
+      stock_movements: sel('stock_movements').order('created_at', { ascending: false }).limit(300).then(ok),
+    };
+    if (admin) Object.assign(jobs, {
+      payments: sel('payments').then(ok), dues: sel('dues').order('due_date').then(ok), employees: sel('employees').order('created_at').then(ok),
+      hr_adjustments: sel('hr_adjustments').then(ok), profiles: sel('profiles').order('created_at').then(ok),
+      activity_log: sel('activity_log').order('created_at', { ascending: false }).limit(300).then(ok),
+    });
+    const keys = Object.keys(jobs); const vals = await Promise.all(Object.values(jobs));
+    const out = Object.fromEntries(keys.map((k, i) => [k, vals[i]]));
+    out.settings = out.settings[0] || { id: 1, data: {} };
+    return out;
+  },
+  async saveRow(table, row) {
+    const { id, ...rest } = row;
+    if (table === 'box_items' && !id) return ok(await supabase.from(table).upsert(rest, { onConflict: 'box_id,material_id' }).select().single());
+    if (id !== undefined && id !== null && id !== '') return ok(await supabase.from(table).update(rest).eq('id', id).select().single());
+    return ok(await supabase.from(table).insert(rest).select().single());
+  },
+  async deleteRow(table, id) { ok(await supabase.from(table).delete().eq('id', id)); },
+  async saveOrder(order, items) {
+    const o = { ...order }; delete o.order_items;
+    return ok(await supabase.rpc('save_order', { p_order: o, p_items: items }));
+  },
+  async setStatus(id, status) { ok(await supabase.rpc('set_order_status', { p_id: id, p_status: status })); },
+  async deleteOrder(id) { ok(await supabase.rpc('delete_order', { p_id: id })); },
+  async receiveStock(materialId, qty, note, unitCost) { ok(await supabase.rpc('receive_stock', { p_material: materialId, p_qty: qty, p_note: note || null, p_unit_cost: unitCost || null })); },
+  async adjustStock(materialId, delta, note) { ok(await supabase.rpc('adjust_stock', { p_material: materialId, p_delta: delta, p_note: note || null })); },
+  async createUser({ username, password, full_name, role }) {
+    const { data, error } = await tempClient.auth.signUp({ email: email(username), password, options: { data: { username: username.trim().toLowerCase(), full_name } } });
+    if (error) throw new Error(error.message);
+    ok(await supabase.from('profiles').update({ role, full_name }).eq('id', data.user.id));
+  },
+  async updateProfile(id, patch) { ok(await supabase.from('profiles').update(patch).eq('id', id)); },
+  async log(action, details) { await supabase.rpc('log_event', { p_action: action, p_details: details || null }); },
+};

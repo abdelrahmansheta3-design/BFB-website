@@ -1,0 +1,86 @@
+import React, { useState } from 'react';
+import { useApp } from '../App.jsx';
+import { api } from '../lib/api.js';
+import { CAT, dateTime, matCostPerUnit, money, num, stockState, UNIT } from '../lib/util.js';
+import { Badge, Empty, Field, Modal } from '../ui.jsx';
+
+function Receive({ m, onClose }) {
+  const { act } = useApp(); const [q, setQ] = useState(''); const [note, setNote] = useState('');
+  return (
+    <Modal title={`استلام: ${m.name}`} onClose={onClose}>
+      <p className="muted small" style={{ marginBottom: 10 }}>المتاح دلوقتي: <b>{num(m.stock)} {UNIT[m.unit]}</b></p>
+      <div className="form">
+        <Field label={`الكمية المستلمة (${UNIT[m.unit]})`} req><input type="number" min="0" autoFocus value={q} onChange={(e) => setQ(e.target.value)} /></Field>
+        <Field label="ملاحظة (رقم فاتورة / مورد)"><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+      </div>
+      <div className="row" style={{ marginTop: 16 }}><span className="sp" /><button className="btn pri lg" onClick={async () => { if (await act(() => api.receiveStock(m.id, Number(q), note), 'اتضاف للمخزون ✓')) onClose(); }}>تأكيد الاستلام</button></div>
+    </Modal>
+  );
+}
+
+function Edit({ m, onClose }) {
+  const { act } = useApp();
+  const [f, setF] = useState(m || { name: '', category: 'food', unit: 'g', min_stock: 0, purchase_price: 0, price_per: 1000, supplier: '', active: true, stock: 0 });
+  const [adj, setAdj] = useState('');
+  const set = (k, num) => (e) => setF({ ...f, [k]: num ? e.target.value : e.target.value });
+  const save = async () => {
+    if (!f.name.trim()) return act(async () => { throw new Error('اكتب الاسم'); });
+    const row = { ...f, min_stock: Number(f.min_stock) || 0, purchase_price: Number(f.purchase_price) || 0, price_per: Number(f.price_per) || 1 };
+    if (await act(() => api.saveRow('materials', row), 'اتحفظ ✓')) onClose();
+  };
+  return (
+    <Modal title={m ? 'تعديل خامة' : 'خامة جديدة'} onClose={onClose}>
+      <div className="form">
+        <Field label="الاسم" req full><input value={f.name} onChange={set('name')} /></Field>
+        <Field label="النوع"><select value={f.category} onChange={set('category')}>{Object.entries(CAT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+        <Field label="الوحدة"><select value={f.unit} onChange={set('unit')} disabled={!!m}>{Object.entries(UNIT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+        <Field label="حد التنبيه (لما يوصل ده يظهر تنبيه)"><input type="number" min="0" value={f.min_stock} onChange={set('min_stock')} /></Field>
+        <Field label="المورد"><input value={f.supplier || ''} onChange={set('supplier')} /></Field>
+        <Field label="سعر الشراء (درهم)"><input type="number" min="0" step="0.01" value={f.purchase_price} onChange={set('purchase_price')} /></Field>
+        <Field label="السعر ده لكل كام وحدة؟ (1000 = كجم/لتر، 1 = للقطعة)"><input type="number" min="1" value={f.price_per} onChange={set('price_per')} /></Field>
+        {!m && <Field label="الرصيد الافتتاحي"><input type="number" min="0" value={f.stock} onChange={set('stock')} /></Field>}
+        <label className="f"><span>ظاهرة في النظام</span><select value={f.active ? '1' : '0'} onChange={(e) => setF({ ...f, active: e.target.value === '1' })}><option value="1">نعم</option><option value="0">لأ (مخفية)</option></select></label>
+      </div>
+      {m && <div className="card" style={{ marginTop: 16, background: 'var(--cream)', boxShadow: 'none' }}>
+        <h3>تعديل المخزون يدويًا (جرد)</h3>
+        <div className="row"><input type="number" placeholder="الرصيد الفعلي الجديد" value={adj} onChange={(e) => setAdj(e.target.value)} style={{ maxWidth: 220 }} />
+          <button className="btn" onClick={async () => { if (adj === '' || Number(adj) < 0) return; if (await act(() => api.adjustStock(m.id, Number(adj) - Number(m.stock), 'جرد'), 'اتعدل ✓')) onClose(); }}>تحديث الرصيد</button></div>
+      </div>}
+      <div className="row" style={{ marginTop: 16 }}><span className="sp" /><button className="btn pri lg" onClick={save}>حفظ</button></div>
+    </Modal>
+  );
+}
+
+export default function Inventory() {
+  const { data, isAdmin, alerts } = useApp();
+  const [cat, setCat] = useState('all'); const [rec, setRec] = useState(null); const [edit, setEdit] = useState(undefined); const [tab, setTab] = useState('stock');
+  const list = data.materials.filter((m) => (isAdmin || m.active) && (cat === 'all' || m.category === cat) && (isAdmin ? true : m.active));
+  const kindOf = { receive: ['استلام', 'ok'], consume: ['استهلاك', 'gray'], return: ['إرجاع', ''], adjust: ['جرد', 'warn'] };
+  return (
+    <>
+      <div className="top"><h1>المخزون</h1><span className="sp" />{isAdmin && <button className="btn pri" onClick={() => setEdit(null)}>+ خامة جديدة</button>}</div>
+      {alerts.low.length > 0 && <div className="banner warn">⚠️ <span><b>{alerts.low.length}</b> صنف محتاج توريد: {alerts.low.slice(0, 6).map((m) => m.name).join('، ')}{alerts.low.length > 6 ? '…' : ''}</span></div>}
+      <div className="tabs">
+        {[['all', 'الكل'], ['food', 'أكل'], ['packaging', 'تغليف']].map(([k, l]) => <button key={k} className={'tab' + (cat === k && tab === 'stock' ? ' on' : '')} onClick={() => { setCat(k); setTab('stock'); }}>{l}</button>)}
+        {isAdmin && <button className={'tab' + (tab === 'log' ? ' on' : '')} onClick={() => setTab('log')}>الحركات</button>}
+      </div>
+      {tab === 'stock' ? <div className="card tw">
+        {list.length === 0 ? <Empty>مفيش خامات</Empty> : <table><thead><tr><th>الخامة</th><th className="num">المتاح</th><th className="num">حد التنبيه</th><th>الحالة</th>{isAdmin && <th className="num">التكلفة/وحدة</th>}<th /></tr></thead><tbody>
+          {list.map((m) => { const s = stockState(m); return (
+            <tr key={m.id} style={{ opacity: m.active ? 1 : .5 }}>
+              <td><b>{m.name}</b>{m.category === 'packaging' && <> <Badge kind="gray">تغليف</Badge></>}</td>
+              <td className={'num b ' + (s === 'out' ? 'bad-t' : s === 'low' ? 'warn-t' : '')}>{num(m.stock)} <span className="muted small">{UNIT[m.unit]}</span></td>
+              <td className="num muted">{m.min_stock ? num(m.min_stock) : '—'}</td>
+              <td>{s === 'out' ? <Badge kind="bad">خلص</Badge> : s === 'low' ? <Badge kind="warn">قرّب يخلص</Badge> : <Badge kind="ok">تمام</Badge>}</td>
+              {isAdmin && <td className="num muted small">{money(matCostPerUnit(m) * (m.unit === 'pcs' ? 1 : 1000))} / {m.unit === 'pcs' ? 'قطعة' : m.unit === 'g' ? 'كجم' : 'لتر'}</td>}
+              <td><div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn sm pri" onClick={() => setRec(m)}>+ استلام</button>{isAdmin && <button className="btn sm" onClick={() => setEdit(m)}>تعديل</button>}</div></td>
+            </tr>); })}
+        </tbody></table>}
+      </div> : <div className="card tw"><table><thead><tr><th>الوقت</th><th>الخامة</th><th>النوع</th><th className="num">الكمية</th><th>بواسطة</th><th>ملاحظة</th></tr></thead><tbody>
+        {data.stock_movements.map((s) => { const m = data.materials.find((x) => x.id === s.material_id); const k = kindOf[s.kind]; return <tr key={s.id}><td className="small">{dateTime(s.created_at)}</td><td>{m?.name}</td><td><Badge kind={k[1]}>{k[0]}</Badge></td><td className={'num b ' + (s.delta < 0 ? 'bad-t' : 'ok-t')}>{s.delta > 0 ? '+' : ''}{num(s.delta)}</td><td className="small">{s.created_by_name}</td><td className="small muted">{s.note}</td></tr>; })}
+      </tbody></table></div>}
+      {rec && <Receive m={rec} onClose={() => setRec(null)} />}
+      {edit !== undefined && <Edit m={edit} onClose={() => setEdit(undefined)} />}
+    </>
+  );
+}
