@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BFB – Breakfast Box | Your day starts with us</title>
+<meta name="description" content="Breakfast boxes for your meetings in Dubai, delivered before you arrive. Made fresh that morning in our Al Quoz kitchen.">
+<meta property="og:title" content="BFB – Your day starts with us.">
+<meta property="og:description" content="Breakfast boxes for your meetings in Dubai, delivered before you arrive.">
+<meta property="og:image" content="images/hero-box-1672.webp">
+<meta name="theme-color" content="#FAF7F2">
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600&family=Noto+Kufi+Arabic:wght@300;400;500&family=Noto+Sans+Arabic:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#boxes" data-t="skip">Skip to the boxes</a>
+
+<header class="hdr" id="hdr">
+  <div class="hdr-in">
+    <a href="#top" class="brand" aria-label="BFB – Breakfast Box"><img src="images/logo.png" alt="BFB Breakfast Box" width="52" height="52"></a>
+    <nav class="menu" id="menu" aria-label="Main">
+      <a href="#day" data-t="nav.day">Your morning</a>
+      <a href="#boxes" data-t="nav.boxes">Our Boxes</a>
+      <a href="#contact" data-t="nav.contact">Contact</a>
+    </nav>
+    <div class="hdr-act">
+      <button class="lang" id="langBtn" type="button" lang="ar" aria-label="التبديل إلى العربية">العربية</button>
+      <a href="#contact" class="btn sm hdr-cta" data-t="nav.quote">Request a Quote</a>
+      <button class="burger" id="burger" type="button" aria-expanded="false" aria-controls="menu" aria-label="Menu"><span></span><span></span></button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+
+<!-- 1. HERO: 6:00 in our kitchen, a BFB box being closed (illustrative image until our own shoot) -->
+<section class="hero">
+  <figure class="hero-pic">
+    <picture>
+      <source media="(max-width: 860px)" srcset="images/hero-box-m.webp">
+      <img src="images/hero-box-1672.webp" srcset="images/hero-box-960.webp 960w, images/hero-box-1672.webp 1672w" sizes="100vw" width="1672" height="941" alt="Gloved hands closing a BFB breakfast box in our kitchen at sunrise, more boxes ready behind" data-t-alt="hero.alt" fetchpriority="high">
+    </picture>
+  </figure>
+  <div class="wrap hero-in">
+    <div class="hero-txt">
+      <h1 data-t="hero.title">Your day starts with us.</h1>
+      <p class="hero-lead" data-t="hero.lead">Breakfast boxes for your meetings in Dubai, delivered before you arrive.</p>
+      <div class="hero-cta">
+        <a href="#boxes" class="btn" data-t="hero.cta">Plan your morning</a>
+        <p class="eta" data-eta></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. THE MORNING: one calm timeline -->
+<section id="day" class="sec day">
+  <div class="wrap">
+    <header class="sec-head rv">
+      <p class="eyebrow" data-t="day.kicker">A morning with BFB</p>
+      <h2 data-t="day.title">We start before you do.</h2>
+    </header>
+
+    <ol class="tl">
+      <!-- 6:00 kitchen -->
+      <li class="tl-step" id="t-kitchen">
+        <div class="tl-time"><span class="tl-n" dir="ltr">6:00</span><span class="tl-k" data-t="t1.k">In our kitchen</span></div>
+        <div class="tl-body split">
+          <div class="tl-txt rv">
+            <h3 data-t="t1.t">Your breakfast is made that morning.</h3>
+            <p data-t="t1.p">Our kitchen in Al Quoz opens at 6:00. Every box is prepared fresh that morning, packed with care and labelled with its ingredients.</p>
+          </div>
+          <figure class="tl-pic tall rv"><img src="images/kitchen-800.webp" srcset="images/kitchen-600.webp 600w, images/kitchen-800.webp 800w" sizes="(max-width: 860px) 90vw, 300px" width="800" height="1200" alt="A flour-dusted hand over fresh dough in the early morning" data-t-alt="t1.alt" loading="lazy"></figure>
+        </div>
+      </li>
+
+      <!-- 7:30 delivery + the boxes -->
+      <li class="tl-step" id="boxes">
+        <div class="tl-time"><span class="tl-n" dir="ltr">7:30</span><span class="tl-k" data-t="t2.k">On its way</span></div>
+        <div class="tl-body">
+          <div class="tl-txt rv">
+            <h3 data-t="t2.t">Breakfast arrives before you do.</h3>
+            <p data-t="t2.p">We deliver to your venue 30 minutes before your meeting starts, so everything is ready when your first guest walks in. Choose what arrives:</p>
+          </div>
+          <div class="products" id="products"><!-- rendered by main.js --></div>
+          <div class="selection" id="selection" hidden>
+            <p><span id="selText"></span> <b class="subtotal" id="selTotal" dir="ltr"></b></p>
+            <a href="#contact" class="btn" id="selGo" data-t="sel.go">Continue to enquiry</a>
+          </div>
+          <div class="box-foot">
+            <p class="big-link"><span data-t="boxes.bigQ">More than 50 boxes or a recurring order?</span>
+              <a href="#contact" data-go-type="50plus" data-t="boxes.bigA">Large order</a><span aria-hidden="true"> · </span><a href="#contact" data-go-type="contract" data-t="boxes.bigB">Recurring contract</a></p>
+            <p class="eta" data-eta></p>
+          </div>
+          <p class="fine" data-t="boxes.fine">Prices are per box. Your final quote is confirmed directly by our team.</p>
+        </div>
+      </li>
+
+      <!-- 8:00 the meeting, card and QR -->
+      <li class="tl-step" id="t-meeting">
+        <div class="tl-time"><span class="tl-n" dir="ltr">8:00</span><span class="tl-k" data-t="t3.k">Your meeting begins</span></div>
+        <div class="tl-body">
+          <figure class="tl-pic wide rv"><img src="images/partner-1600.webp" srcset="images/partner-900.webp 900w, images/partner-1600.webp 1600w" sizes="(max-width: 860px) 100vw, 860px" width="1600" height="1067" alt="Colleagues around a conference table listening to a presenter" data-t-alt="t3.alt" loading="lazy"></figure>
+          <div class="tl-txt rv">
+            <h3 data-t="t3.t">Every guest finds a box waiting.</h3>
+            <p data-t="t3.p">Inside each box is a card with your project's name and a QR code. One scan with a phone camera opens your project film.</p>
+          </div>
+          <ul class="rows three rv">
+            <li><b data-t="t3.r1t">The card</b><span data-t="t3.r1">Your project's name and logo, printed for this meeting.</span></li>
+            <li><b data-t="t3.r2t">The QR code</b><span data-t="t3.r2">Opens your project film on any phone, with no app needed.</span></li>
+            <li><b data-t="t3.r3t">The film</b><span data-t="t3.r3">Our photographer films your project, and we prepare the video your QR code opens.</span></li>
+          </ul>
+        </div>
+      </li>
+
+      <!-- after the meeting -->
+      <li class="tl-step" id="t-after">
+        <div class="tl-time"><span class="tl-n" dir="ltr">9:30</span><span class="tl-k" data-t="t4.k">After the meeting</span></div>
+        <div class="tl-body split">
+          <div class="tl-txt rv">
+            <h3 data-t="t4.t">Your project leaves with them.</h3>
+            <p data-t="t4.p">Long after the meeting ends, your guests still have your project on their phone, and can share the film with one tap.</p>
+          </div>
+          <figure class="tl-pic tall rv"><img src="images/project-video.webp" width="600" height="800" alt="A modern residential building against a clear sky" data-t-alt="t4.alt" loading="lazy"></figure>
+        </div>
+      </li>
+
+      <!-- tomorrow, and every morning -->
+      <li class="tl-step" id="t-tomorrow">
+        <div class="tl-time"><span class="tl-n" dir="ltr">6:00</span><span class="tl-k" data-t="t5.k">Tomorrow, and every morning</span></div>
+        <div class="tl-body">
+          <div class="tl-txt rv">
+            <h3 data-t="t5.t">One meeting, or every meeting.</h3>
+            <p data-t="t5.p">Some teams come to us for a single briefing. Others plan their mornings with us month after month. For more than 50 boxes or a regular arrangement, we plan it with you directly.</p>
+          </div>
+          <div class="tl-act rv">
+            <a href="#contact" class="btn line" data-go-type="50plus" data-t="t5.a">Plan a large order</a>
+            <a href="#contact" class="btn line" data-go-type="contract" data-t="t5.b">Set up recurring mornings</a>
+          </div>
+        </div>
+      </li>
+    </ol>
+    <!-- Trust strip: add developer logos here only once they are real clients. -->
+  </div>
+</section>
+
+<!-- 3. ORDERING + FAQ -->
+<section id="ordering" class="sec ordering">
+  <div class="wrap">
+    <header class="sec-head rv">
+      <p class="eyebrow" data-t="how.kicker">Ordering</p>
+      <h2 data-t="how.title">Simple to order.</h2>
+    </header>
+    <ol class="steps">
+      <li class="rv"><span class="n">01</span><h3 data-t="how.s1t">Choose your boxes</h3><p data-t="how.s1">One box for everyone, or a mix of all three.</p></li>
+      <li class="rv"><span class="n">02</span><h3 data-t="how.s2t">Send your details</h3><p data-t="how.s2">Quantities, date, time, venue and your logo. Our photographer takes care of the project film.</p></li>
+      <li class="rv"><span class="n">03</span><h3 data-t="how.s3t">We confirm and deliver</h3><p data-t="how.s3">We confirm your quote, then deliver 30 minutes before your meeting starts.</p></li>
+    </ol>
+    <p class="deadline rv"><b data-t="how.dlT">Order at least 48 hours before your meeting.</b> <span data-t="how.dl">Monday to Saturday, 6 am to 3 pm, from our kitchen in Al Quoz, Dubai.</span></p>
+    <div class="faq">
+      <details class="rv"><summary data-t="faq.q1">How far ahead should we order?</summary><p data-t="faq.a1">At least 48 hours before your meeting, so we can prepare fresh food and print your cards.</p></details>
+      <details class="rv"><summary data-t="faq.q2">How do the card and video work?</summary><p data-t="faq.a2">Send us your logo and project name. Every box carries a card with your project name and a QR code. Our photographer films your project, and the QR code opens that video.</p></details>
+      <details class="rv"><summary data-t="faq.q3">When and where do you deliver?</summary><p data-t="faq.a3">To your meeting venue in Dubai, 30 minutes before your meeting starts.</p></details>
+      <details class="rv"><summary data-t="faq.q4">What about ingredients and allergens?</summary><p data-t="faq.a4">Each box's ingredients are listed above, and every box carries an ingredients and allergens label. A nut-free version is available on request. Best enjoyed within 4 hours of delivery.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- 4. CONTACT + ONE ENQUIRY FORM -->
+<section id="contact" class="sec contact">
+  <div class="wrap contact-in">
+    <div class="contact-side">
+      <p class="eyebrow" data-t="c.kicker">Contact</p>
+      <h2 data-t="c.title">Plan your next morning with us.</h2>
+      <p class="body-l" data-t="c.lead">Send an enquiry, or reach us directly. Orders are confirmed once our team has spoken with you.</p>
+      <div class="reach">
+        <a class="reach-link" id="waLink" href="https://wa.me/971504881263" target="_blank" rel="noopener">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3zm0 23.6c-2 0-4-.5-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.6 10.6 0 1 1 16 26.6zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2l-1 1.2c-.2.2-.4.2-.7.1a8.7 8.7 0 0 1-4.3-3.8c-.3-.6.3-.5.9-1.7.1-.2 0-.4 0-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.1 1.1-1.1 2.7s1.2 3.1 1.3 3.3c.2.2 2.3 3.5 5.6 4.9 2.1.9 2.9 1 4 .8.6-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5l-.9-.6z"/></svg>
+          <span><b data-t="c.waT">WhatsApp</b><em dir="ltr">+971 50 488 1263</em></span>
+        </a>
+        <a class="reach-link" id="mailLink" href="mailto:customercare@bfb-meals.com">
+          <svg viewBox="0 0 32 32" aria-hidden="true" class="ln"><rect x="5" y="8" width="22" height="16" rx="2.5"/><path d="M6 10l10 7 10-7"/></svg>
+          <span><b data-t="c.mailT">Email</b><em>customercare@bfb-meals.com</em></span>
+        </a>
+      </div>
+      <p class="fine" data-t="c.hours">Monday to Saturday, 6 am to 3 pm · Al Quoz, Dubai</p>
+    </div>
+
+    <form id="enq" class="enq" novalidate>
+      <h3 data-t="f.title">Your enquiry</h3>
+      <fieldset class="types"><legend data-t="f.type">What do you need?</legend>
+        <label class="radio"><input type="radio" name="type" value="standard" checked><span data-t="f.t1">Standard order</span></label>
+        <label class="radio"><input type="radio" name="type" value="50plus"><span data-t="f.t2">More than 50 boxes</span></label>
+        <label class="radio"><input type="radio" name="type" value="contract"><span data-t="f.t3">Corporate contract / recurring orders</span></label>
+      </fieldset>
+      <p class="type-note" id="typeNote" role="status" hidden></p>
+      <div class="row2">
+        <div class="field"><label for="f-name" data-t="f.name">Your name</label><input id="f-name" name="name" autocomplete="name" required></div>
+        <div class="field"><label for="f-company" data-t="f.company">Company</label><input id="f-company" name="company" autocomplete="organization" required></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label for="f-phone" data-t="f.phone">Phone / WhatsApp</label><input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+971 5X XXX XXXX" dir="ltr" required></div>
+        <div class="field"><label for="f-email"><span data-t="f.email">Email</span> <span class="opt" data-t="f.optional">(optional)</span></label><input id="f-email" name="email" type="email" autocomplete="email" dir="ltr"></div>
+      </div>
+      <fieldset class="qtys" id="qtys"><legend><span data-t="f.qty">Boxes</span> <span class="opt" id="qtyOpt" hidden data-t="f.qtyOpt">(estimate, optional)</span></legend>
+        <div id="qtyRows"><!-- rendered by main.js --></div>
+        <p class="sum"><span data-t="f.sum">Boxes subtotal</span> <b id="fTotal" dir="ltr">AED 0</b></p>
+        <p class="fine" data-t="f.sumNote">Boxes only. We confirm your final quote directly.</p>
+      </fieldset>
+      <div class="field" id="dateField"><label for="f-date" data-t="f.date">Meeting date</label><input id="f-date" name="date" type="date" required><p class="eta" data-eta></p></div>
+      <div class="field"><label for="f-msg"><span data-t="f.msg">Requirements</span> <span class="opt" data-t="f.optional">(optional)</span></label><textarea id="f-msg" name="message" rows="3" data-t-ph="f.msgPh" placeholder="Venue, meeting time, your logo, how often you meet"></textarea></div>
+      <input type="text" name="_honey" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <p class="err" id="ferr" role="alert" hidden></p>
+      <button class="btn wide" type="submit" id="fsubmit"><span>Send enquiry</span></button>
+      <div class="status" id="fstatus" role="status" aria-live="polite" tabindex="-1" hidden></div>
+    </form>
+  </div>
+</section>
+
+</main>
+
+<footer class="ftr">
+  <div class="wrap ftr-in">
+    <img src="images/logo.png" alt="BFB Breakfast Box" width="64" height="64" loading="lazy">
+    <div>
+      <p class="ftr-tag" data-t="ft.tag">Your day starts with us.</p>
+      <nav class="ftr-links" aria-label="Contact">
+        <a href="https://wa.me/971504881263" target="_blank" rel="noopener">WhatsApp</a>
+        <a href="mailto:customercare@bfb-meals.com">customercare@bfb-meals.com</a>
+        <a href="tel:+971504881263" dir="ltr">+971 50 488 1263</a>
+        <a href="https://www.instagram.com/bfb_meals/" target="_blank" rel="noopener">Instagram</a>
+      </nav>
+      <p class="fine"><span data-t="c.hours">Monday to Saturday, 6 am to 3 pm · Al Quoz, Dubai</span> · © <span id="yr">2026</span> BFB – Breakfast Box</p>
+      <p class="fine" data-t="ft.credit">Some images are illustrative.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="i18n.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
