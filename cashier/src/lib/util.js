@@ -29,3 +29,5 @@ export const stockState = (m) => (Number(m.stock) <= 0 ? 'out' : Number(m.stock)
 export const matCostPerUnit = (m) => (Number(m.purchase_price) || 0) / (Number(m.price_per) || 1);
 export const paidOf = (data, orderId) => (data.payments || []).filter((p) => p.order_id === orderId).reduce((s, p) => s + Number(p.amount), 0);
 export const boxCount = (o) => (o.order_items || []).reduce((s, i) => s + i.qty, 0);
+
+export const DEFAULT_PACKAGES = [{ people: 15, price: 1050 }, { people: 30, price: 2100 }, { people: 45, price: 3150 }, { people: 60, price: 4200 }];

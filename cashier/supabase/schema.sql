@@ -66,6 +66,7 @@ insert into public.settings (id, data) values (1, jsonb_build_object(
   'reminder_email', '',
   'attribution_options', jsonb_build_array('عبدالرحمن', 'سوشيال ميديا', 'المالك'),
   'source_options', jsonb_build_array('واتساب', 'مكالمة', 'انستجرام', 'تيك توك', 'سناب شات', 'فيسبوك', 'لينكد إن', 'جوجل', 'ترشيح عميل', 'عميل متكرر'),
+  'packages', jsonb_build_array(jsonb_build_object('people',15,'price',1050), jsonb_build_object('people',30,'price',2100), jsonb_build_object('people',45,'price',3150), jsonb_build_object('people',60,'price',4200)),
   'commission_person', 'عبدالرحمن',
   'commission_per_box', 0.5,
   'commission_threshold', 1000,

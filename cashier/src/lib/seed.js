@@ -84,7 +84,7 @@ export function seedData() {
     settings: { id: 1, data: {
       reminder_email: '', attribution_options: ['عبدالرحمن', 'سوشيال ميديا', 'المالك'],
       source_options: ['واتساب', 'مكالمة', 'انستجرام', 'تيك توك', 'سناب شات', 'فيسبوك', 'لينكد إن', 'جوجل', 'ترشيح عميل', 'عميل متكرر'],
-      commission_person: 'عبدالرحمن', commission_per_box: 0.5, commission_threshold: 1000, lead_hours: 48, currency: 'درهم',
+      packages: [{ people: 15, price: 1050 }, { people: 30, price: 2100 }, { people: 45, price: 3150 }, { people: 60, price: 4200 }], commission_person: 'عبدالرحمن', commission_per_box: 0.5, commission_threshold: 1000, lead_hours: 48, currency: 'درهم',
     } },
     boxes: [b1, b2, b3], materials: Object.values(m), box_items, orders, payments: [], dues, employees, hr_adjustments: [],
     stock_movements: [], activity_log: [], profiles,

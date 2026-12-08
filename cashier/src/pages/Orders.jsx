@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { addDays, boxCount, dateShort, iso, money, paidOf, PAY, STATUS, timeOnly } from '../lib/util.js';
+import { DEFAULT_PACKAGES, addDays, boxCount, dateShort, iso, money, paidOf, PAY, STATUS, timeOnly } from '../lib/util.js';
 import { Badge, Empty, Field, Modal } from '../ui.jsx';
 
 const blank = (s) => ({
@@ -76,7 +76,11 @@ export function OrderModal({ order, onClose }) {
             </tr>
           ))}
         </tbody></table></div>
-        <button className="btn sm" style={{ marginTop: 8 }} onClick={() => setItems([...items, { box_id: boxes[0]?.id, box_name: boxes[0]?.name, qty: 10, unit_price: boxes[0]?.price || 0 }])}>+ بوكس تاني</button>
+        <div className="row" style={{ marginTop: 8 }}>
+          <button className="btn sm" onClick={() => setItems([...items, { box_id: boxes[0]?.id, box_name: boxes[0]?.name, qty: 10, unit_price: boxes[0]?.price || 0 }])}>+ بوكس تاني</button>
+          <span className="muted small">باقة سريعة (على أول بوكس):</span>
+          {(settings.packages || DEFAULT_PACKAGES).map((k) => <button key={k.people} type="button" className="btn sm" onClick={() => setItems(items.map((it, i) => i === 0 ? { ...it, qty: k.people, unit_price: Math.round((k.price / k.people) * 100) / 100 } : it))}>{k.people} موظف · {money(k.price)}</button>)}
+        </div>
         <div className="form" style={{ marginTop: 18 }}>
           <Field label="خصم على الأوردر (درهم)"><input type="number" min="0" step="0.5" value={f.discount} onChange={set('discount')} /></Field>
           <Field label="اتلقّى الأوردر من"><select value={f.channel || ''} onChange={set('channel')}>{['واتساب', 'مكالمة', 'إيميل', 'حضوري', 'أخرى'].map((x) => <option key={x}>{x}</option>)}</select></Field>
