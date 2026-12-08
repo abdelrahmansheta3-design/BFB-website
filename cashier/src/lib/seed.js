@@ -38,9 +38,9 @@ export function seedData() {
     napkin: M('مناديل', 'pcs', 0, 1, { category: 'packaging' }),
   };
   const mk = (name, description, sort, price) => ({ id: uid(), name, description, price, active: true, sort });
-  const b1 = mk('بوكس ١ — توست', 'مكسرات + فواكه + كوكيز + ساندوتشات توست + عصير', 1, 35);
-  const b2 = mk('بوكس ٢ — فينو', 'نفس بوكس ١ بس بساندوتش فينو واحد طويل + طماطم', 2, 38);
-  const b3 = mk('بوكس ٣ — فطور تقليدي', 'زيتون + جبنة + شيدر + عسل + مربى + زبدة + قشطة + سميط', 3, 40);
+  const b1 = mk('BFB Gathering', 'مكسرات، فراولة، كيوي، أناناس، شمام، ميني كيك، خبز توست، تركي مدخن، جبنة شرائح، خس، مايونيز، عصير برتقال — 1,190 سعرة', 3, 70);
+  const b2 = mk('BFB Sunrise', 'مكسرات، فراولة، كيوي، أناناس، شمام، ميني كيك، رغيف طويل، تركي مدخن، جبنة شرائح، خس، طماطم، مايونيز، عصير برتقال — 990 سعرة', 1, 70);
+  const b3 = mk('BFB Boost', 'سميط، زيتون، جبنة شرائح، طماطم كرزية، شيدر مكعبات، خيار، ميني كيك، عصير برتقال، عسل، مربى، زبدة، قشطة — 1,455 سعرة', 2, 80);
   const rec = (box, list) => list.map(([k, qty], i) => ({ id: uid(), box_id: box.id, material_id: m[k].id, qty, note: '', sort: i }));
   const box_items = [
     ...rec(b1, [['nuts', 60], ['straw', 35], ['kiwi', 30], ['pine', 35], ['melon', 40], ['cookies', 3], ['toast', 4], ['turkey', 60], ['cheese', 60], ['lettuce', 25], ['mayo', 20], ['juice', 200]]),
@@ -65,13 +65,13 @@ export function seedData() {
   });
   const orders = [
     mkOrder(1001, { customer_name: 'أحمد السيد', company: 'شركة النخبة للعقارات', receiver_name: 'منى', receiver_phone: '0501234567', address: 'برج الأفق، مكتب 1204، بزنس باي، دبي', delivery_date: today, delivery_time: '08:30', notes: 'من غير مكسرات في ٣ بوكسات', attributed_to: 'سوشيال ميديا', source: 'انستجرام' },
-      [{ box_id: b1.id, box_name: b1.name, qty: 10, unit_price: 35 }, { box_id: b3.id, box_name: b3.name, qty: 5, unit_price: 40 }]),
+      [{ box_id: b1.id, box_name: b1.name, qty: 10, unit_price: 70 }, { box_id: b3.id, box_name: b3.name, qty: 5, unit_price: 80 }]),
     mkOrder(1002, { customer_name: 'سارة', company: 'مكتب الرؤية للمحاماة', receiver_name: 'سارة', receiver_phone: '0559876543', address: 'الخليج التجاري، دبي', delivery_date: today, delivery_time: '10:00', status: 'preparing' },
-      [{ box_id: b2.id, box_name: b2.name, qty: 8, unit_price: 38 }]),
+      [{ box_id: b2.id, box_name: b2.name, qty: 8, unit_price: 70 }]),
     mkOrder(1003, { customer_name: 'خالد المنصوري', company: 'مجموعة الأفق', receiver_name: 'خالد', receiver_phone: '0521112233', address: 'شارع الشيخ زايد، دبي', delivery_date: addDays(today, 1), delivery_time: '09:00', channel: 'مكالمة', payment_method: 'credit' },
-      [{ box_id: b1.id, box_name: b1.name, qty: 20, unit_price: 35 }]),
+      [{ box_id: b1.id, box_name: b1.name, qty: 20, unit_price: 70 }]),
     mkOrder(1004, { customer_name: 'نور', company: 'ستارت أب هب', delivery_date: addDays(today, 2), delivery_time: '09:30', source: 'ترشيح عميل' },
-      [{ box_id: b3.id, box_name: b3.name, qty: 12, unit_price: 40 }]),
+      [{ box_id: b3.id, box_name: b3.name, qty: 12, unit_price: 80 }]),
   ];
   const dues = [{ id: uid(), order_id: orders[2].id, amount: orders[2].total, due_date: today, paid: false, paid_at: null, reminder_sent_at: null, notes: '' }];
   const employees = [
