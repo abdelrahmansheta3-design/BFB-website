@@ -1,20 +1,17 @@
 // وضع التجربة: كل البيانات على المتصفح (localStorage). بيتستخدم لو Supabase مش متظبط.
 import { seedData } from './seed.js';
-import { uid, iso, matCostPerUnit, getGroups, groupOf, DEFAULT_GROUPS } from './util.js';
+import { uid, iso, matCostPerUnit, groupOf, DEFAULT_GROUPS } from './util.js';
+import { ls, markLogin, clearLogin, loginExpired } from './store.js';
 
-const mem = {};
-const ls = {
-  get: (k) => { let v = null; try { v = localStorage.getItem(k); } catch { /* */ } return v ?? mem[k] ?? null; },
-  set: (k, v) => { mem[k] = v; try { localStorage.setItem(k, v); } catch { /* */ } },
-  del: (k) => { delete mem[k]; try { localStorage.removeItem(k); } catch { /* */ } },
-};
 const KEY = 'bfb_demo_v1';
 const SES = 'bfb_demo_session';
 let db = null;
+let otp = null;
 const load = () => { if (!db) { try { db = JSON.parse(ls.get(KEY)); } catch { /* */ } } if (!db) { db = seedData(); save(); } migrate(db); return db; };
 const OLD_ITEM = { 'خامات أكل': 'أكل', 'مشروبات': 'مياه', 'تغليف وكراتين': 'كراتين', 'صيانة مركبات': 'صيانة عربية', 'تأمين وترخيص مركبات': 'تأمين وترخيص', 'توصيل ونقل': 'توصيل ونقل', 'تسويق وإعلانات': 'سوشيال ميديا' };
 function migrate(d) {
-  ['suppliers', 'vehicles', 'expenses', 'expense_payments', 'month_locks', 'inventory_counts', 'day_closings'].forEach((k) => { d[k] ||= []; });
+  ['suppliers', 'vehicles', 'expenses', 'expense_payments', 'month_locks', 'inventory_counts', 'day_closings', 'staff_invites'].forEach((k) => { d[k] ||= []; });
+  d.profiles.forEach((p) => { if (!p.email) p.email = `${p.username}@bfb.demo`; });
   d.materials.forEach((m) => { if (m.avg_cost == null) { m.avg_cost = (Number(m.purchase_price) || 0) / (Number(m.price_per) || 1); m.last_cost = m.avg_cost; } });
   d.settings.data.expense_groups ||= DEFAULT_GROUPS; d.settings.data.due_alert_days ??= 3;
   const groups = d.settings.data.expense_groups;
@@ -50,18 +47,36 @@ function orderStock(orderId, sign) {
 
 export const local = {
   mode: 'demo',
-  async session() { const p = me(); return p && p.active ? strip(p) : null; },
-  async signIn(username, password) {
-    const p = load().profiles.find((x) => x.username === username.trim().toLowerCase() && x.password === password && x.active);
-    if (!p) throw new Error('اسم المستخدم أو كلمة السر غلط');
-    ls.set(SES, p.id); log('login'); save(); return strip(p);
+  async session() {
+    const p = me(); if (!p || !p.active) return null;
+    if (loginExpired()) { ls.del(SES); clearLogin(); return null; }     // الجلسة ١٢ ساعة
+    return strip(p);
   },
-  async signUpFirst() { throw new Error('وضع التجربة: استخدم owner / 1234'); },
-  async signOut() { log('logout'); save(); ls.del(SES); },
+  // وضع التجربة: الكود بيظهر على الشاشة بدل الإيميل
+  async requestCode(email) {
+    const e = email.trim().toLowerCase(); const d = load();
+    const known = d.profiles.find((x) => x.email === e && x.active) || d.staff_invites.find((x) => x.email === e);
+    if (!known) return { sent: false, demoError: 'الإيميل ده مش مدعو (وضع التجربة). جرّب owner@bfb.demo أو manager@bfb.demo أو cashier@bfb.demo' };
+    const code = String(Math.floor(100000 + Math.random() * 900000)); otp = { email: e, code, at: Date.now(), tries: 0 };
+    return { sent: true, demoCode: code, message: 'وضع التجربة: الكود ظاهر تحت بدل ما يوصل على الإيميل.' };
+  },
+  async verifyCode(email, code) {
+    const e = email.trim().toLowerCase(); const d = load();
+    if (!otp || otp.email !== e) throw new Error('اطلب كود الأول');
+    if (otp.tries >= 5) throw new Error('محاولات كتير — اطلب كود جديد');
+    if (Date.now() - otp.at > 10 * 60 * 1000) throw new Error('الكود انتهت صلاحيته');
+    if (String(code).trim() !== otp.code) { otp.tries++; throw new Error('الكود غلط أو انتهت صلاحيته'); }
+    otp = null;
+    let p = d.profiles.find((x) => x.email === e);
+    if (!p) { const inv = d.staff_invites.find((x) => x.email === e); p = { id: uid(), username: e.split('@')[0], email: e, full_name: inv.full_name || e.split('@')[0], role: inv.role, active: true }; d.profiles.push(p); inv.accepted_at = new Date().toISOString(); }
+    if (!p.active) throw new Error('الحساب موقوف');
+    ls.set(SES, p.id); markLogin(); log('login'); save(); return strip(p);
+  },
+  async signOut() { log('logout'); save(); ls.del(SES); clearLogin(); },
   async load() {
     const d = load(); const admin = isAdmin();
     const out = { day_closings: d.day_closings.filter((c) => admin || c.user_id === me()?.id), settings: d.settings, boxes: d.boxes, box_items: d.box_items, materials: d.materials, orders: d.orders, stock_movements: d.stock_movements.slice(0, 300) };
-    if (admin) Object.assign(out, { payments: d.payments, dues: d.dues, employees: d.employees, hr_adjustments: d.hr_adjustments, suppliers: d.suppliers, vehicles: d.vehicles, expenses: d.expenses, expense_payments: d.expense_payments, month_locks: d.month_locks, inventory_counts: d.inventory_counts, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300) });
+    if (admin) Object.assign(out, { staff_invites: d.staff_invites, payments: d.payments, dues: d.dues, employees: d.employees, hr_adjustments: d.hr_adjustments, suppliers: d.suppliers, vehicles: d.vehicles, expenses: d.expenses, expense_payments: d.expense_payments, month_locks: d.month_locks, inventory_counts: d.inventory_counts, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300) });
     return JSON.parse(JSON.stringify(out));
   },
   async saveRow(table, row) {
@@ -163,12 +178,12 @@ export const local = {
     const c = { id: uid(), date, user_id: me()?.id, user_name: me()?.full_name, expected_count: delivered.length, confirmed_count: n, order_ids: delivered.map((o) => o.id), details: { reasons, boxes }, notes: notes || '', discrepancy: n !== delivered.length, created_at: new Date().toISOString() };
     d.day_closings.unshift(c); log('day_closed', { date, expected: delivered.length, confirmed: n, discrepancy: c.discrepancy }); save(); return c.id;
   },
-  async createUser({ username, password, full_name, role }) {
-    need(isAdmin()); const d = load(); username = username.trim().toLowerCase();
-    if (d.profiles.some((p) => p.username === username)) throw new Error('اسم المستخدم موجود');
-    d.profiles.push({ id: uid(), username, password, full_name, role, active: true }); save();
+  async inviteStaff({ email, role, full_name }) {
+    need(isAdmin()); const d = load(); const e = email.trim().toLowerCase(); if (role === 'owner') need(me()?.role === 'owner');
+    d.staff_invites = d.staff_invites.filter((x) => x.email !== e); d.staff_invites.unshift({ email: e, role, full_name: full_name || '', created_at: new Date().toISOString(), accepted_at: null }); save();
   },
-  async updateProfile(id, patch) { need(isAdmin()); const p = load().profiles.find((x) => x.id === id); Object.assign(p, patch); save(); },
+  async cancelInvite(email) { need(isAdmin()); const d = load(); d.staff_invites = d.staff_invites.filter((x) => x.email !== email); save(); },
+  async updateProfile(id, patch) { need(isAdmin()); const p = load().profiles.find((x) => x.id === id); if (p.role === 'owner' || patch.role === 'owner') need(me()?.role === 'owner'); Object.assign(p, patch); save(); },
   async log(action, details) { log(action, details); save(); },
   reset() { ls.del(KEY); db = null; },
 };

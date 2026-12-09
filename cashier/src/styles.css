@@ -197,3 +197,4 @@ tr.hl td{background:var(--cream)}
 @media print{#print-root.labels{padding:0!important}#print-root.labels .lb{border:0}}
 .nav .only-m{display:none}
 @media(max-width:860px){.nav .only-m{display:flex}}
+.otp{font-size:34px!important;font-weight:800;letter-spacing:10px;text-align:center}

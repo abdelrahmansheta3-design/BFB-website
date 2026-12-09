@@ -1,33 +1,42 @@
-import { supabase, tempClient } from './supabase.js';
+import { supabase } from './supabase.js';
+import { markLogin, clearLogin, loginExpired } from './store.js';
 
-const email = (u) => `${u.trim().toLowerCase()}@bfb.local`;
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 
 async function profile() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return null;
   const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
-  return data && data.active ? data : null;
+  return data && data.active && data.role !== 'pending' ? data : null;
 }
 const isAdminRole = (r) => ['owner', 'manager'].includes(r);
 
+const MSG_SENT = 'لو الإيميل ده مسموح عندنا هيوصله كود من ٦ أرقام خلال دقيقة.';
 export const remote = {
   mode: 'live',
-  session: profile,
-  async signIn(username, password) {
-    const { error } = await supabase.auth.signInWithPassword({ email: email(username), password });
-    if (error) throw new Error('اسم المستخدم أو كلمة السر غلط');
-    const p = await profile(); if (!p) throw new Error('الحساب لسه معلّق — اطلب من المدير يفعّله');
-    if (p.role === 'pending') throw new Error('الحساب لسه معلّق — اطلب من المدير يحدد دورك');
-    await supabase.rpc('log_event', { p_action: 'login' }); return p;
+  async session() {
+    const p = await profile(); if (!p) return null;
+    if (loginExpired()) { await this.signOut(); return null; }   // الجلسة ١٢ ساعة
+    return p;
   },
-  // أول حساب بيتعمل على النظام بيبقى المالك تلقائيًا
-  async signUpFirst(username, password, full_name) {
-    const { error } = await supabase.auth.signUp({ email: email(username), password, options: { data: { username, full_name } } });
-    if (error) throw new Error(error.message);
-    return this.signIn(username, password);
+  // ١) بنسأل السيرفر: الإيميل مدعو؟ لو لأ ما نبعتش كود (عشان حصة الإرسال). والرسالة واحدة في الحالتين.
+  async requestCode(email) {
+    const e = email.trim().toLowerCase();
+    const { data: allowed } = await supabase.rpc('login_allowed', { p_email: e });
+    if (allowed !== true) return { sent: false, message: MSG_SENT };
+    const { error } = await supabase.auth.signInWithOtp({ email: e, options: { shouldCreateUser: true } });
+    if (error) throw new Error(/rate|seconds|limit/i.test(error.message) ? 'استنى دقيقة وجرّب تاني' : error.message);
+    return { sent: true, message: MSG_SENT };
   },
-  async signOut() { try { await supabase.rpc('log_event', { p_action: 'logout' }); } catch { /* */ } await supabase.auth.signOut(); },
+  // ٢) الكود: ٦ أرقام. بعد النجاح بنتأكد إن الحساب مفعّل ودوره مش pending.
+  async verifyCode(email, code) {
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: String(code).trim(), type: 'email' });
+    if (error) throw new Error('الكود غلط أو انتهت صلاحيته');
+    const p = await profile();
+    if (!p || p.role === 'pending') { await supabase.auth.signOut(); throw new Error('الإيميل ده مش مدعو للنظام — اطلب من المالك أو المدير يضيفك'); }
+    markLogin(); await supabase.rpc('log_event', { p_action: 'login' }); return p;
+  },
+  async signOut() { try { await supabase.rpc('log_event', { p_action: 'logout' }); } catch { /* */ } clearLogin(); await supabase.auth.signOut(); },
   async load() {
     const p = await profile(); const admin = isAdminRole(p?.role);
     const sel = (t, q = '*') => supabase.from(t).select(q);
@@ -39,7 +48,7 @@ export const remote = {
     };
     if (admin) Object.assign(jobs, {
       payments: sel('payments').then(ok), dues: sel('dues').order('due_date').then(ok), employees: sel('employees').order('created_at').then(ok),
-      hr_adjustments: sel('hr_adjustments').then(ok), expense_payments: sel('expense_payments').then(ok), month_locks: sel('month_locks').then(ok), inventory_counts: sel('inventory_counts').then(ok), suppliers: sel('suppliers').order('name').then(ok), vehicles: sel('vehicles').order('created_at').then(ok), expenses: sel('expenses').order('expense_date', { ascending: false }).limit(3000).then(ok), profiles: sel('profiles').order('created_at').then(ok),
+      hr_adjustments: sel('hr_adjustments').then(ok), staff_invites: sel('staff_invites').order('created_at', { ascending: false }).then(ok), expense_payments: sel('expense_payments').then(ok), month_locks: sel('month_locks').then(ok), inventory_counts: sel('inventory_counts').then(ok), suppliers: sel('suppliers').order('name').then(ok), vehicles: sel('vehicles').order('created_at').then(ok), expenses: sel('expenses').order('expense_date', { ascending: false }).limit(3000).then(ok), profiles: sel('profiles').order('created_at').then(ok),
       activity_log: sel('activity_log').order('created_at', { ascending: false }).limit(300).then(ok),
     });
     const keys = Object.keys(jobs); const vals = await Promise.all(Object.values(jobs));
@@ -69,11 +78,8 @@ export const remote = {
   async unlockMonth(m) { ok(await supabase.rpc('unlock_month', { p_month: m })); },
   async saveCounts(month, rows) { ok(await supabase.rpc('save_counts', { p_month: month, p_rows: rows })); },
   async closeDay(date, confirmed, notes = '', reasons = {}) { return ok(await supabase.rpc('close_day', { p_date: date, p_confirmed: confirmed === '' || confirmed == null ? null : Number(confirmed), p_notes: notes || null, p_reasons: reasons })); },
-  async createUser({ username, password, full_name, role }) {
-    const { data, error } = await tempClient.auth.signUp({ email: email(username), password, options: { data: { username: username.trim().toLowerCase(), full_name } } });
-    if (error) throw new Error(error.message);
-    ok(await supabase.from('profiles').update({ role, full_name }).eq('id', data.user.id));
-  },
+  async inviteStaff({ email, role, full_name }) { ok(await supabase.from('staff_invites').upsert({ email: email.trim().toLowerCase(), role, full_name: full_name || null, accepted_at: null }, { onConflict: 'email' })); },
+  async cancelInvite(email) { ok(await supabase.from('staff_invites').delete().eq('email', email)); },
   async updateProfile(id, patch) { ok(await supabase.from('profiles').update(patch).eq('id', id)); },
   async log(action, details) { await supabase.rpc('log_event', { p_action: action, p_details: details || null }); },
 };

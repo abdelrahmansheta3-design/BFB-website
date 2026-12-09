@@ -33,21 +33,30 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- أول حساب يتعمل على النظام بيبقى "مالك" تلقائيًا، والباقي "معلّق" لحد ما المالك/المدير يحدد دوره
+-- الدعوات (لازم تتعرّف قبل الـtrigger اللي تحت)
+alter table public.profiles add column if not exists email text;
+create table if not exists public.staff_invites (
+  email       text primary key check (email = lower(email)),
+  role        text not null check (role in ('owner','manager','cashier')),
+  full_name   text,
+  invited_by  uuid references public.profiles default auth.uid(),
+  created_at  timestamptz not null default now(),
+  accepted_at timestamptz
+);
+
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare
-  v_role text := 'pending';
+declare v_email text := lower(new.email); v_inv staff_invites%rowtype; v_role text := 'pending'; v_name text;
 begin
-  if not exists (select 1 from profiles) then
-    v_role := 'owner';
-  elsif public.is_admin() and new.raw_user_meta_data ? 'role' then
-    v_role := new.raw_user_meta_data->>'role';
-  end if;
-  insert into profiles (id, username, full_name, role)
-  values (new.id,
-          coalesce(new.raw_user_meta_data->>'username', split_part(new.email, '@', 1)),
-          coalesce(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
-          v_role);
+  select * into v_inv from staff_invites where email = v_email;
+  if found then                                   -- مدعو: ياخد الدور اللي اتحدد في الدعوة
+    v_role := v_inv.role; v_name := v_inv.full_name;
+    update staff_invites set accepted_at = now() where email = v_email;
+  elsif not exists (select 1 from profiles) and not exists (select 1 from staff_invites) then
+    v_role := 'owner';                            -- أول حساب على نظام فاضي = مالك
+  end if;                                         -- غير كده: pending (ومالوش دخول)
+  insert into profiles (id, username, full_name, role, email)
+  values (new.id, split_part(v_email, '@', 1), coalesce(nullif(v_name, ''), split_part(v_email, '@', 1)), v_role, v_email);
   return new;
 end $$;
 
@@ -747,3 +756,33 @@ begin
   perform public.log_event('day_closed', jsonb_build_object('date', p_date, 'expected', v_expected, 'confirmed', p_confirmed, 'discrepancy', p_confirmed <> v_expected));
   return v_id;
 end $$;
+
+-- =====================================================================
+--  الدفعة ٣: الدخول بالإيميل + OTP، والمستخدمين بالدعوة
+-- =====================================================================
+alter table public.profiles add column if not exists email text;
+alter table public.profiles drop constraint if exists profiles_username_key;       -- المستخدم بقى بالإيميل
+create unique index if not exists profiles_email_key on public.profiles (lower(email));
+update public.profiles p set email = lower(u.email) from auth.users u where u.id = p.id and p.email is null;
+
+-- (جدول staff_invites متعرّف فوق قبل الـtrigger)
+alter table public.staff_invites enable row level security;
+drop policy if exists p_staff_invites_adm on public.staff_invites;
+create policy p_staff_invites_adm on public.staff_invites for all
+  using (public.is_admin() and (role <> 'owner' or public.my_role() = 'owner'))
+  with check (public.is_admin() and (role <> 'owner' or public.my_role() = 'owner'));   -- دعوة مالك: للمالك بس
+
+-- الواجهة بتسأل قبل ما تبعت الكود: مدعو؟ (عشان الإيميلات الغريبة ما تاخدش من حصة الإرسال)
+create or replace function public.login_allowed(p_email text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from staff_invites where email = lower(trim(p_email)))
+      or exists (select 1 from profiles where lower(email) = lower(trim(p_email)) and active and role <> 'pending')
+      or (not exists (select 1 from profiles) and not exists (select 1 from staff_invites))
+$$;
+grant execute on function public.login_allowed(text) to anon, authenticated;
+
+-- تقوية: المدير ما يقدرش يرقّي حد لمالك ولا يعدّل مالك
+drop policy if exists p_profiles_upd on public.profiles;
+create policy p_profiles_upd on public.profiles for update
+  using (public.is_admin() and (role <> 'owner' or public.my_role() = 'owner'))
+  with check (public.is_admin() and (role <> 'owner' or public.my_role() = 'owner'));

@@ -53,6 +53,13 @@ export default function App() {
   const refresh = useCallback(async () => { try { setData(enrich(await api.load())); } catch (e) { flash(e.message, true); } }, [flash]);
 
   useEffect(() => { api.session().then(setUser).catch(() => setUser(null)); }, []);
+  // الجلسة ١٢ ساعة: بنفحصها كل دقيقة وعند الرجوع للتاب
+  useEffect(() => {
+    if (!user) return;
+    const check = () => api.session().then((p) => { if (!p) { setUser(null); setData(null); flash('انتهت الجلسة (١٢ ساعة) — سجّل دخول تاني بالكود', true); } }).catch(() => {});
+    const t = setInterval(check, 60000); const f = () => document.visibilityState === 'visible' && check();
+    document.addEventListener('visibilitychange', f); return () => { clearInterval(t); document.removeEventListener('visibilitychange', f); };
+  }, [user, flash]);
   useEffect(() => {
     if (!user) return;
     refresh();
@@ -100,7 +107,7 @@ export default function App() {
   }, [data]);
 
   if (user === undefined) return null;
-  if (!user) return <Login onDone={setUser} />;
+  if (!user) return (<><Login onDone={setUser} />{toast && <div className={'toast' + (toast.err ? ' err' : '')}>{toast.msg}</div>}</>);
 
   const doLogout = async () => { await api.signOut(); setUser(null); setData(null); setClosing(false); setTabs([{ id: 'page:today', kind: 'page', page: 'today' }]); setActive('page:today'); };
   const needsClose = () => {

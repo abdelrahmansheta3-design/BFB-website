@@ -6,15 +6,30 @@ React + Vite + Supabase. واجهة عربية RTL بألوان اللوجو (`-
 ```bash
 cd cashier && npm install && npm run dev
 ```
-من غير مفاتيح Supabase النظام بيشتغل في **وضع تجربة** (بيانات على المتصفح): `owner` / `manager` / `cashier` — كلمة السر `1234`.
+من غير مفاتيح Supabase النظام بيشتغل في **وضع تجربة** (بيانات على المتصفح). الدخول بإيميل + كود: جرّب `owner@bfb.demo` / `manager@bfb.demo` / `cashier@bfb.demo` — الكود بيظهر على الشاشة بدل الإيميل.
 
-## التشغيل الحقيقي (حوالي ١٥ دقيقة)
+## التشغيل الحقيقي (حوالي ٢٠ دقيقة)
 1. اعمل مشروع على supabase.com.
-2. **Authentication → Providers → Email**: اقفل "Confirm email".
-3. **SQL Editor**: شغّل `supabase/schema.sql` ثم `supabase/seed.sql`.
-4. انسخ `.env.example` إلى `.env` وحط `VITE_SUPABASE_URL` و `VITE_SUPABASE_ANON_KEY`.
-5. `npm run dev` → من صفحة الدخول اضغط "أول مرة؟ أنشئ حساب المالك" (أول حساب = مالك). بعدها ضيف المدير والكاشير من صفحة **المستخدمين**.
-6. النشر: ارفع مجلد `cashier` على Vercel/Netlify (Build: `npm run build`، Output: `dist`) وحط نفس المتغيرين.
+2. **SQL Editor**: شغّل `supabase/schema.sql` ثم `supabase/seed.sql`.
+3. **المالك الأول — قبل أي دخول** (عشان محدش تاني يمسك النظام قبلك). في SQL Editor:
+   ```sql
+   insert into staff_invites (email, role, full_name) values ('your@email.com', 'owner', 'اسمك');
+   ```
+4. **الدخول بكود على الإيميل** (Authentication):
+   - **Providers → Email**: خلّي Email شغّال و"Enable email signups" شغّال (أول دخول بيعمل الحساب)، وطول الكود ٦، و"Email OTP expiration" = `600` ثانية.
+   - **Email Templates**: عدّل قالبين: **Confirm signup** و**Magic Link** (الأول بيتبعت لأول دخول للشخص والتاني لباقي المرات). لازم القالب يحتوي `{{ .Token }}`:
+     ```html
+     <div dir="rtl" style="font-family:sans-serif"><h2>كود الدخول لنظام BFB</h2>
+     <p style="font-size:32px;letter-spacing:6px"><b>{{ .Token }}</b></p>
+     <p>الكود صالح ١٠ دقايق. لو ما طلبتوش تجاهل الرسالة.</p></div>
+     ```
+   - **SMTP Settings** (مهم): إيميلات Supabase الافتراضية محدودة جدًا (كام إيميل في الساعة، ولأعضاء الفريق بس). استخدم **Resend**: Host `smtp.resend.com` · Port `465` · User `resend` · Password = الـAPI key · Sender = إيميل من دومين موثّق في Resend (مثلًا `no-reply@bfb-meals.com`).
+   - **الجلسة ١٢ ساعة:** التطبيق بيقفل الجلسة بعد ١٢ ساعة من الدخول. ولو عندك Supabase Pro فعّل كمان **Authentication → Sessions → Time-box user sessions = 12 hours** عشان تتفرض من السيرفر.
+5. انسخ `.env.example` إلى `.env` وحط `VITE_SUPABASE_URL` و `VITE_SUPABASE_ANON_KEY`.
+6. `npm run dev` → اكتب إيميلك وادخل بالكود (هتبقى مالك). بعدها من **المستخدمين** ضيف المدير والكاشير بإيميلاتهم.
+7. النشر: ارفع مجلد `cashier` على Vercel/Netlify (Build: `npm run build`، Output: `dist`) وحط نفس المتغيرين.
+
+**ملاحظات أمان:** الدالة `login_allowed` بتمنع إرسال كود لإيميل مش مدعو (والواجهة بتعرض نفس الرسالة في الحالتين). أي إيميل مش مدعو لو اتعمله حساب بالتحايل بيبقى `pending` ومالوش دخول ولا يشوف أي بيانات. المدير ما يقدرش يعمل مالك ولا يعدّل المالك.
 
 ## تذكير الدفع بالإيميل (اختياري) — عملاء وموردين
 ```bash

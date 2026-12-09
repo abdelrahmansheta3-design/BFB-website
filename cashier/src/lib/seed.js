@@ -48,9 +48,9 @@ export function seedData() {
     ...rec(b3, [['olives', 30], ['cheese', 30], ['cherry', 40], ['cheddar', 20], ['cucumber', 40], ['minicake', 25], ['honey', 15], ['jam', 15], ['butter', 10], ['cream', 15], ['samit', 2], ['juice', 200]]),
   ];
   const profiles = [
-    { id: uid(), username: 'owner', full_name: 'المالك', role: 'owner', active: true, password: '1234' },
-    { id: uid(), username: 'manager', full_name: 'عبدالرحمن (مدير)', role: 'manager', active: true, password: '1234' },
-    { id: uid(), username: 'cashier', full_name: 'الكاشير', role: 'cashier', active: true, password: '1234' },
+    { id: uid(), username: 'owner', email: 'owner@bfb.demo', full_name: 'المالك', role: 'owner', active: true },
+    { id: uid(), username: 'manager', email: 'manager@bfb.demo', full_name: 'عبدالرحمن (مدير)', role: 'manager', active: true },
+    { id: uid(), username: 'cashier', email: 'cashier@bfb.demo', full_name: 'الكاشير', role: 'cashier', active: true },
   ];
   // أوردرات تجريبية عشان تشوف الشكل
   const today = iso();
@@ -93,7 +93,7 @@ export function seedData() {
   ];
   const expense_payments = expenses.map((e) => ({ id: uid(), expense_id: e.id, amount: e.payment_method === 'credit' ? 200 : e.amount, method: e.payment_method === 'credit' ? 'transfer' : 'cash', paid_at: e.expense_date, note: '' }));
   return {
-    suppliers, vehicles: [van], expenses, expense_payments, month_locks: [], inventory_counts: [],
+    suppliers, vehicles: [van], expenses, expense_payments, month_locks: [], inventory_counts: [], day_closings: [], staff_invites: [],
     settings: { id: 1, data: {
       reminder_email: '', attribution_options: ['عبدالرحمن', 'سوشيال ميديا', 'المالك'],
       source_options: ['واتساب', 'مكالمة', 'انستجرام', 'تيك توك', 'سناب شات', 'فيسبوك', 'لينكد إن', 'جوجل', 'ترشيح عميل', 'عميل متكرر'],
