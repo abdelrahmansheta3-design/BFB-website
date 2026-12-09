@@ -2,6 +2,7 @@
 import { seedData } from './seed.js';
 import { uid, iso, matCostPerUnit, groupOf, DEFAULT_GROUPS } from './util.js';
 import { ls, markLogin, clearLogin, loginExpired } from './store.js';
+import { initDevice, deviceHash, deviceLabel, deviceMessage } from './device.js';
 
 const KEY = 'bfb_demo_v1';
 const SES = 'bfb_demo_session';
@@ -10,7 +11,7 @@ let otp = null;
 const load = () => { if (!db) { try { db = JSON.parse(ls.get(KEY)); } catch { /* */ } } if (!db) { db = seedData(); save(); } migrate(db); return db; };
 const OLD_ITEM = { 'خامات أكل': 'أكل', 'مشروبات': 'مياه', 'تغليف وكراتين': 'كراتين', 'صيانة مركبات': 'صيانة عربية', 'تأمين وترخيص مركبات': 'تأمين وترخيص', 'توصيل ونقل': 'توصيل ونقل', 'تسويق وإعلانات': 'سوشيال ميديا' };
 function migrate(d) {
-  ['suppliers', 'vehicles', 'expenses', 'expense_payments', 'month_locks', 'inventory_counts', 'day_closings', 'staff_invites', 'customers', 'supplier_items'].forEach((k) => { d[k] ||= []; });
+  ['suppliers', 'vehicles', 'expenses', 'expense_payments', 'month_locks', 'inventory_counts', 'day_closings', 'staff_invites', 'customers', 'supplier_items', 'user_devices'].forEach((k) => { d[k] ||= []; });
   if (!d.customers.length || d.orders.some((o) => !o.customer_id)) d.orders.forEach((o) => {
     if (o.customer_id) return; const key = (c) => `${c.name}|${c.company || ''}|${c.phone || ''}`;
     let c = d.customers.find((x) => key(x) === `${o.customer_name}|${o.company || ''}|${o.customer_phone || ''}`);
@@ -19,6 +20,7 @@ function migrate(d) {
   });
   d.profiles.forEach((p) => { if (!p.email) p.email = `${p.username}@bfb.demo`; });
   d.materials.forEach((m) => { m.specs ||= {}; m.packs ||= []; });
+  d.profiles.forEach((p) => { p.max_devices ||= 1; p.allowed_ip ??= ''; }); d.settings.data.device_lock ??= true;
   d.materials.forEach((m) => { if (m.avg_cost == null) { m.avg_cost = (Number(m.purchase_price) || 0) / (Number(m.price_per) || 1); m.last_cost = m.avg_cost; } });
   d.settings.data.expense_groups ||= DEFAULT_GROUPS; d.settings.data.due_alert_days ??= 3;
   const groups = d.settings.data.expense_groups;
@@ -33,6 +35,22 @@ const payrollTotals = (d) => { const out = {}; const now = new Date();
   for (let i = 0; i < 37; i++) { const dt = new Date(now.getFullYear(), now.getMonth() - i, 15); const m = dt.toISOString().slice(0, 7); let t = 0;
     d.employees.filter((e) => e.active && (!e.start_date || e.start_date.slice(0, 7) <= m)).forEach((e) => { t += Number(e.monthly_salary) + d.hr_adjustments.filter((a) => a.employee_id === e.id && a.month.slice(0, 7) === m).reduce((s, a) => s + (a.kind === 'bonus' ? 1 : -1) * Number(a.amount), 0); }); out[m] = t; }
   return out; };
+// وضع التجربة: نفس منطق السيرفر. الـIP هنا ثابت (203.0.113.7) ولو عايز تجرّب غيره: localStorage bfb_demo_ip
+const demoIp = () => ls.get('bfb_demo_ip') || '203.0.113.7';
+async function registerDevice(p) {
+  await initDevice(); const d = load(); const h = deviceHash(); const ip = demoIp(); const now = new Date().toISOString();
+  const alog = (action, details) => { d.activity_log.unshift({ id: uid(), user_id: p.id, user_name: p.full_name, role: p.role, action, details, created_at: now }); };
+  if (p.allowed_ip && !p.allowed_ip.split(',').map((x) => x.trim()).includes(ip)) { alog('login_blocked_ip', { ip }); save(); return { status: 'ip_blocked', ip }; }
+  let dev = d.user_devices.find((x) => x.user_id === p.id && x.device_hash === h); let status;
+  if (dev) { dev.last_seen = now; dev.ip = ip; status = dev.status; }
+  else {
+    const first = !d.user_devices.some((x) => x.user_id === p.id && x.status === 'approved'); status = first ? 'approved' : 'pending';
+    d.user_devices.push({ id: uid(), user_id: p.id, device_hash: h, label: deviceLabel(), ip, status, first_seen: now, last_seen: now, approved_at: first ? now : null });
+    alog(first ? 'device_registered' : 'device_pending', { label: deviceLabel(), ip });
+  }
+  if (d.settings.data.device_lock === false) status = 'approved';
+  save(); return { status, ip };
+}
 const monthOf = (d) => String(d).slice(0, 7);
 const assertOpen = (date) => { if (date && load().month_locks.some((l) => l.month === monthOf(date))) throw new Error(`شهر ${monthOf(date)} مقفول — المالك بس يقدر يفتحه`); };
 const freeze = (o) => { const d = load(); (o.order_items || []).forEach((oi) => { oi.cost_snapshot = d.box_items.filter((b) => b.box_id === oi.box_id).reduce((s, b) => { const m = d.materials.find((x) => x.id === b.material_id); return s + (m ? matCostPerUnit(m) * b.qty : 0); }, 0); }); };
@@ -62,6 +80,7 @@ export const local = {
   async session() {
     const p = me(); if (!p || !p.active) return null;
     if (loginExpired()) { ls.del(SES); clearLogin(); return null; }     // الجلسة ١٢ ساعة
+    const dv = await registerDevice(p); if (dv.status !== 'approved') { ls.del(SES); clearLogin(); return null; }   // جهاز معتمد + IP مسموح
     return strip(p);
   },
   // وضع التجربة: الكود بيظهر على الشاشة بدل الإيميل
@@ -82,6 +101,7 @@ export const local = {
     let p = d.profiles.find((x) => x.email === e);
     if (!p) { const inv = d.staff_invites.find((x) => x.email === e); p = { id: uid(), username: e.split('@')[0], email: e, full_name: inv.full_name || e.split('@')[0], role: inv.role, active: true }; d.profiles.push(p); inv.accepted_at = new Date().toISOString(); }
     if (!p.active) throw new Error('الحساب موقوف');
+    const dv = await registerDevice(p); if (dv.status !== 'approved') throw new Error(deviceMessage(dv));
     ls.set(SES, p.id); markLogin(); log('login'); save(); return strip(p);
   },
   async signOut() { log('logout'); save(); ls.del(SES); clearLogin(); },
@@ -90,7 +110,7 @@ export const local = {
     const out = { settings: d.settings, boxes: d.boxes, box_items: d.box_items, materials: d.materials, orders: d.orders };
     if (!acct) Object.assign(out, { day_closings: d.day_closings.filter((c) => admin || c.user_id === me()?.id), stock_movements: d.stock_movements.slice(0, 300) });
     if (fin) Object.assign(out, { payments: d.payments, dues: d.dues, supplier_items: d.supplier_items, customers: d.customers, suppliers: d.suppliers, vehicles: d.vehicles, expenses: d.expenses, expense_payments: d.expense_payments, month_locks: d.month_locks, inventory_counts: d.inventory_counts, payroll: payrollTotals(d) });
-    if (admin) Object.assign(out, { employees: d.employees, hr_adjustments: d.hr_adjustments, staff_invites: d.staff_invites, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300) });
+    if (admin) Object.assign(out, { user_devices: d.user_devices, employees: d.employees, hr_adjustments: d.hr_adjustments, staff_invites: d.staff_invites, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300) });
     return JSON.parse(JSON.stringify(out));
   },
   async saveRow(table, row) {
@@ -196,6 +216,14 @@ export const local = {
     need(isAdmin()); const d = load(); const e = email.trim().toLowerCase(); if (role === 'owner') need(me()?.role === 'owner');
     d.staff_invites = d.staff_invites.filter((x) => x.email !== e); d.staff_invites.unshift({ email: e, role, full_name: full_name || '', created_at: new Date().toISOString(), accepted_at: null }); save();
   },
+  async approveDevice(id) {
+    need(isAdmin()); const d = load(); const dv = d.user_devices.find((x) => x.id === id); if (!dv) throw new Error('الجهاز غير موجود'); const p = d.profiles.find((x) => x.id === dv.user_id);
+    if (p.role === 'owner') need(me()?.role === 'owner');
+    if (dv.status !== 'approved' && d.user_devices.filter((x) => x.user_id === p.id && x.status === 'approved').length >= p.max_devices) throw new Error(`وصل للحد الأقصى (${p.max_devices}) أجهزة — الغي جهاز أو زوّد الحد`);
+    dv.status = 'approved'; dv.approved_by = me()?.id; dv.approved_at = new Date().toISOString(); log('device_approved', { user: p.full_name, label: dv.label }); save();
+  },
+  async revokeDevice(id) { need(isAdmin()); const d = load(); const dv = d.user_devices.find((x) => x.id === id); if (!dv) return; const p = d.profiles.find((x) => x.id === dv.user_id); if (p.role === 'owner') need(me()?.role === 'owner'); dv.status = 'revoked'; log('device_revoked', { user: p.full_name, label: dv.label }); save(); },
+  async setUserSecurity(userId, max, ip) { need(isAdmin()); const d = load(); const p = d.profiles.find((x) => x.id === userId); if (p.role === 'owner') need(me()?.role === 'owner'); if (!(max >= 1 && max <= 20)) throw new Error('عدد الأجهزة من ١ لـ ٢٠'); p.max_devices = Number(max); p.allowed_ip = String(ip || '').replace(/\s/g, ''); log('security_changed', { user: p.full_name, max: p.max_devices, ip: p.allowed_ip }); save(); },
   async cancelInvite(email) { need(isAdmin()); const d = load(); d.staff_invites = d.staff_invites.filter((x) => x.email !== email); save(); },
   async updateProfile(id, patch) { need(isAdmin()); const p = load().profiles.find((x) => x.id === id); if (p.role === 'owner' || patch.role === 'owner') need(me()?.role === 'owner'); Object.assign(p, patch); save(); },
   async log(action, details) { log(action, details); save(); },

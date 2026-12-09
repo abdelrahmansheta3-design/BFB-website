@@ -1,5 +1,6 @@
 import { supabase } from './supabase.js';
 import { markLogin, clearLogin, loginExpired } from './store.js';
+import { initDevice, deviceLabel, deviceMessage } from './device.js';
 
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 
@@ -11,16 +12,27 @@ async function profile() {
 }
 const isAdminRole = (r) => ['owner', 'manager'].includes(r);
 
+// تسجيل الجهاز: أول جهاز بيتعتمد لوحده، والباقي بيستنى موافقة. بيرجّع { status, ip }
+async function checkDevice() {
+  await initDevice();
+  const { data, error } = await supabase.rpc('register_device', { p_label: deviceLabel() });
+  if (error) throw new Error(error.message);
+  return data;
+}
 const MSG_SENT = 'لو الإيميل ده مسموح عندنا هيوصله كود من ٦ أرقام خلال دقيقة.';
 export const remote = {
   mode: 'live',
   async session() {
+    await initDevice();
     const p = await profile(); if (!p) return null;
     if (loginExpired()) { await this.signOut(); return null; }   // الجلسة ١٢ ساعة
+    const dv = await checkDevice().catch(() => null);            // الجهاز لازم يكون معتمد والـIP مسموح
+    if (!dv || dv.status !== 'approved') { await supabase.auth.signOut(); clearLogin(); return null; }
     return p;
   },
   // ١) بنسأل السيرفر: الإيميل مدعو؟ لو لأ ما نبعتش كود (عشان حصة الإرسال). والرسالة واحدة في الحالتين.
   async requestCode(email) {
+    await initDevice();
     const e = email.trim().toLowerCase();
     const { data: allowed } = await supabase.rpc('login_allowed', { p_email: e });
     if (allowed !== true) return { sent: false, message: MSG_SENT };
@@ -34,6 +46,8 @@ export const remote = {
     if (error) throw new Error('الكود غلط أو انتهت صلاحيته');
     const p = await profile();
     if (!p || p.role === 'pending') { await supabase.auth.signOut(); throw new Error('الإيميل ده مش مدعو للنظام — اطلب من المالك أو المدير يضيفك'); }
+    const dv = await checkDevice();
+    if (dv.status !== 'approved') { await supabase.auth.signOut(); clearLogin(); throw new Error(deviceMessage(dv)); }
     markLogin(); await supabase.rpc('log_event', { p_action: 'login' }); return p;
   },
   async signOut() { try { await supabase.rpc('log_event', { p_action: 'logout' }); } catch { /* */ } clearLogin(); await supabase.auth.signOut(); },
@@ -56,6 +70,7 @@ export const remote = {
       payroll: supabase.rpc('payroll_totals').then(ok).then((rows) => Object.fromEntries((rows || []).map((r) => [r.month, Number(r.total)]))),
     });
     if (admin) Object.assign(jobs, {
+      user_devices: sel('user_devices').order('last_seen', { ascending: false }).then(ok),
       employees: sel('employees').order('created_at').then(ok), hr_adjustments: sel('hr_adjustments').then(ok),
       staff_invites: sel('staff_invites').order('created_at', { ascending: false }).then(ok), profiles: sel('profiles').order('created_at').then(ok),
       activity_log: sel('activity_log').order('created_at', { ascending: false }).limit(300).then(ok),
@@ -88,6 +103,9 @@ export const remote = {
   async saveCounts(month, rows) { ok(await supabase.rpc('save_counts', { p_month: month, p_rows: rows })); },
   async closeDay(date, confirmed, notes = '', reasons = {}) { return ok(await supabase.rpc('close_day', { p_date: date, p_confirmed: confirmed === '' || confirmed == null ? null : Number(confirmed), p_notes: notes || null, p_reasons: reasons })); },
   async inviteStaff({ email, role, full_name }) { ok(await supabase.from('staff_invites').upsert({ email: email.trim().toLowerCase(), role, full_name: full_name || null, accepted_at: null }, { onConflict: 'email' })); },
+  async approveDevice(id) { ok(await supabase.rpc('approve_device', { p_id: id })); },
+  async revokeDevice(id) { ok(await supabase.rpc('revoke_device', { p_id: id })); },
+  async setUserSecurity(userId, max, ip) { ok(await supabase.rpc('set_user_security', { p_user: userId, p_max: Number(max), p_ip: ip || '' })); },
   async cancelInvite(email) { ok(await supabase.from('staff_invites').delete().eq('email', email)); },
   async updateProfile(id, patch) { ok(await supabase.from('profiles').update(patch).eq('id', id)); },
   async log(action, details) { await supabase.rpc('log_event', { p_action: action, p_details: details || null }); },

@@ -896,3 +896,119 @@ language sql stable security definer set search_path = public as $$
   from generate_series(date_trunc('month', current_date) - interval '36 months', date_trunc('month', current_date), interval '1 month') m
   where public.is_finance()
 $$;
+
+-- =====================================================================
+--  دفعة هـ: الأجهزة المعتمدة + IP ثابت اختياري لكل مستخدم
+--  الفحص بيحصل في السيرفر مع كل طلب (my_role): من غير جهاز معتمد/IP صح = ولا بيانات.
+-- =====================================================================
+alter table public.profiles add column if not exists max_devices int not null default 1 check (max_devices between 1 and 20);
+alter table public.profiles add column if not exists allowed_ip  text;     -- IP واحد أو أكتر مفصولين بفاصلة. فاضي = من أي مكان
+
+create table if not exists public.user_devices (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null references public.profiles on delete cascade,
+  device_hash  text not null,                 -- SHA-256 لتوكن عشوائي محفوظ على الجهاز (التوكن نفسه ما بيتخزنش هنا)
+  label        text,                          -- مثال: Safari على Mac
+  ip           text,                          -- آخر IP شوفناه
+  status       text not null default 'pending' check (status in ('pending','approved','revoked')),
+  first_seen   timestamptz not null default now(),
+  last_seen    timestamptz not null default now(),
+  approved_by  uuid references public.profiles,
+  approved_at  timestamptz,
+  unique (user_id, device_hash)
+);
+alter table public.user_devices enable row level security;
+drop policy if exists p_user_devices_sel on public.user_devices;
+create policy p_user_devices_sel on public.user_devices for select using (user_id = auth.uid() or public.is_admin());
+-- مفيش policy كتابة: الاعتماد والإلغاء من خلال الدوال بس
+
+-- بنقرا IP والجهاز من هيدرز الطلب (PostgREST بيعرضها في request.headers)
+create or replace function public.client_ip() returns text language sql stable as $$
+  select nullif(trim(coalesce((nullif(current_setting('request.headers', true), '')::json)->>'cf-connecting-ip',
+                              split_part(coalesce((nullif(current_setting('request.headers', true), '')::json)->>'x-forwarded-for', ''), ',', 1))), '')
+$$;
+create or replace function public.device_hash() returns text language sql stable as $$
+  select nullif((nullif(current_setting('request.headers', true), '')::json)->>'x-bfb-device', '')
+$$;
+
+-- my_role: بيرجّع الدور بس لو الجهاز معتمد والـIP مسموح (ولو "قفل الأجهزة" شغّال في الإعدادات)
+create or replace function public.my_role() returns text
+language sql stable security definer set search_path = public as $$
+  select p.role from profiles p
+  where p.id = auth.uid() and p.active
+    and (p.role = 'pending'
+         or not coalesce((select (data->>'device_lock')::boolean from settings where id = 1), true)
+         or exists (select 1 from user_devices d where d.user_id = p.id and d.status = 'approved' and d.device_hash = public.device_hash()))
+    and (coalesce(p.allowed_ip, '') = '' or public.client_ip() = any (string_to_array(replace(p.allowed_ip, ' ', ''), ',')))
+$$;
+
+-- الواجهة بتنادي ده بعد كل دخول وعند فتح التطبيق: بيسجّل الجهاز ويقول حالته
+create or replace function public.register_device(p_label text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := auth.uid(); v_hash text := public.device_hash(); v_ip text := public.client_ip(); v_p profiles%rowtype; v_d user_devices%rowtype; v_status text; v_name text;
+begin
+  if v_uid is null then raise exception 'not allowed'; end if;
+  if v_hash is null then raise exception 'الجهاز مش معرّف — حدّث الصفحة وجرّب تاني'; end if;
+  select * into v_p from profiles where id = v_uid and active;
+  if not found or v_p.role = 'pending' then return jsonb_build_object('status', 'no_access'); end if;
+  v_name := coalesce(v_p.full_name, v_p.username);
+  if coalesce(v_p.allowed_ip, '') <> '' and not (v_ip = any (string_to_array(replace(v_p.allowed_ip, ' ', ''), ','))) then
+    insert into activity_log (user_id, user_name, role, action, details) values (v_uid, v_name, v_p.role, 'login_blocked_ip', jsonb_build_object('ip', v_ip));
+    return jsonb_build_object('status', 'ip_blocked', 'ip', v_ip);
+  end if;
+  select * into v_d from user_devices where user_id = v_uid and device_hash = v_hash for update;
+  if found then
+    update user_devices set last_seen = now(), ip = v_ip, label = coalesce(p_label, label) where id = v_d.id;
+    v_status := v_d.status;
+  elsif not exists (select 1 from user_devices where user_id = v_uid and status = 'approved') then
+    insert into user_devices (user_id, device_hash, label, ip, status, approved_at) values (v_uid, v_hash, p_label, v_ip, 'approved', now());
+    insert into activity_log (user_id, user_name, role, action, details) values (v_uid, v_name, v_p.role, 'device_registered', jsonb_build_object('label', p_label, 'ip', v_ip));
+    v_status := 'approved';
+  else
+    insert into user_devices (user_id, device_hash, label, ip, status) values (v_uid, v_hash, p_label, v_ip, 'pending');
+    insert into activity_log (user_id, user_name, role, action, details) values (v_uid, v_name, v_p.role, 'device_pending', jsonb_build_object('label', p_label, 'ip', v_ip));
+    v_status := 'pending';
+  end if;
+  if not coalesce((select (data->>'device_lock')::boolean from settings where id = 1), true) then v_status := 'approved'; end if;
+  return jsonb_build_object('status', v_status, 'ip', v_ip);
+end $$;
+
+create or replace function public.approve_device(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_d user_devices%rowtype; v_p profiles%rowtype;
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  select * into v_d from user_devices where id = p_id; if not found then raise exception 'الجهاز غير موجود'; end if;
+  select * into v_p from profiles where id = v_d.user_id;
+  if v_p.role = 'owner' and public.my_role() <> 'owner' then raise exception 'أجهزة المالك للمالك بس'; end if;
+  if v_d.status <> 'approved' and (select count(*) from user_devices where user_id = v_d.user_id and status = 'approved') >= v_p.max_devices then
+    raise exception 'وصل للحد الأقصى (%) أجهزة — الغي جهاز أو زوّد الحد', v_p.max_devices; end if;
+  update user_devices set status = 'approved', approved_by = auth.uid(), approved_at = now() where id = p_id;
+  perform public.log_event('device_approved', jsonb_build_object('user', v_p.full_name, 'label', v_d.label));
+end $$;
+
+create or replace function public.revoke_device(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_d user_devices%rowtype; v_p profiles%rowtype;
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  select * into v_d from user_devices where id = p_id; if not found then return; end if;
+  select * into v_p from profiles where id = v_d.user_id;
+  if v_p.role = 'owner' and public.my_role() <> 'owner' then raise exception 'أجهزة المالك للمالك بس'; end if;
+  update user_devices set status = 'revoked' where id = p_id;
+  perform public.log_event('device_revoked', jsonb_build_object('user', v_p.full_name, 'label', v_d.label));
+end $$;
+
+create or replace function public.set_user_security(p_user uuid, p_max int, p_ip text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_p profiles%rowtype;
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  select * into v_p from profiles where id = p_user; if not found then raise exception 'المستخدم غير موجود'; end if;
+  if v_p.role = 'owner' and public.my_role() <> 'owner' then raise exception 'إعدادات المالك للمالك بس'; end if;
+  if p_max < 1 or p_max > 20 then raise exception 'عدد الأجهزة من ١ لـ ٢٠'; end if;
+  update profiles set max_devices = p_max, allowed_ip = nullif(replace(trim(coalesce(p_ip, '')), ' ', ''), '') where id = p_user;
+  perform public.log_event('security_changed', jsonb_build_object('user', v_p.full_name, 'max', p_max, 'ip', nullif(trim(coalesce(p_ip, '')), '')));
+end $$;
+
+update public.settings set data = jsonb_build_object('device_lock', true) || data where id = 1;

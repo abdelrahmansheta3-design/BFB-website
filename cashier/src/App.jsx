@@ -101,12 +101,13 @@ export default function App() {
   }, [refresh, flash]);
 
   const alerts = useMemo(() => {
-    if (!data) return { low: [], dueToday: [], overdue: [], supOver: [], supToday: [], supSoon: [], closeDiff: [] };
+    if (!data) return { low: [], dueToday: [], overdue: [], supOver: [], supToday: [], supSoon: [], closeDiff: [], devicePending: [] };
     const low = data.materials.filter((m) => m.active && stockState(m) !== 'ok');
     const t = iso(); const open = (data.dues || []).filter((d) => !d.paid);
     const days = Number(data.settings?.data?.due_alert_days ?? 3);
     const sd = (data.expenses || []).filter((e) => !e.paid && e.due_date);
     return { low, dueToday: open.filter((d) => d.due_date === t), overdue: open.filter((d) => d.due_date < t),
+      devicePending: (data.user_devices || []).filter((d) => d.status === 'pending'),
       closeDiff: (data.day_closings || []).filter((c) => c.discrepancy && c.date >= addDays(t, -3)),
       supOver: sd.filter((e) => e.due_date < t), supToday: sd.filter((e) => e.due_date === t), supSoon: sd.filter((e) => e.due_date > t && e.due_date <= addDays(t, days)) };
   }, [data]);
@@ -131,7 +132,7 @@ export default function App() {
     const o = data?.orders.find((x) => x.id === t.orderId);
     return o ? `أوردر #${o.order_no}` : 'أوردر جديد';
   };
-  const badge = (id) => id === 'inventory' ? alerts.low.length : id === 'dues' ? alerts.dueToday.length + alerts.overdue.length : id === 'suppliers' ? alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length : id === 'closings' ? alerts.closeDiff.length : 0;
+  const badge = (id) => id === 'inventory' ? alerts.low.length : id === 'dues' ? alerts.dueToday.length + alerts.overdue.length : id === 'suppliers' ? alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length : id === 'closings' ? alerts.closeDiff.length : id === 'team' ? alerts.devicePending.length : 0;
   const ctx = { user, isAdmin, readOnly, data, settings, refresh, act, flash, alerts, go: openPage, openPage, openOrder, newOrder, closeTab, replaceTab };
 
   return (

@@ -26,6 +26,7 @@ export const ACTION = {
   stock_adjusted: 'عدّل المخزون', row_saved: 'حفظ بيانات', row_deleted: 'مسح بيانات',
   expense_recorded: 'سجّل مصروف', expense_paid: 'دفع لمورد', expense_deleted: 'مسح مصروف', counts_saved: 'حفظ جرد',
   month_locked: 'قفل شهر', month_unlocked: 'فتح شهر', day_closed: 'قفل اليوم',
+  device_registered: 'سجّل جهازه الأول', device_pending: 'جهاز جديد بيطلب موافقة', device_approved: 'اعتمد جهاز', device_revoked: 'ألغى جهاز', login_blocked_ip: 'دخول مرفوض (IP)', security_changed: 'غيّر أمان مستخدم',
 };
 export const stockState = (m) => (Number(m.stock) <= 0 ? 'out' : Number(m.stock) <= Number(m.min_stock) && Number(m.min_stock) > 0 ? 'low' : 'ok');
 // تكلفة الوحدة (جرام/مل/قطعة): متوسط مرجّح لو اتحسب من مشتريات، وإلا سعر الشراء المدخل
