@@ -1020,6 +1020,19 @@ end $$;
 
 update public.settings set data = jsonb_build_object('device_lock', true) || data where id = 1;
 
+-- =====================================================================
+--  إصلاح مهم: صلاحيات الجداول الأساسية (GRANT) لدور authenticated
+--  من غيره Postgres بيرفض أي قراءة/كتابة حتى لو الـRLS بتسمح — النظام كان
+--  هيفضل "Permission denied" حتى للمالك. الـRLS فوق هي اللي بتحدد مين يشوف
+--  إيه بالظبط؛ الصلاحية دي شرط أساسي قبلها بس، ومش بتوسّع أي حاجة.
+--  anon عمدًا من غير صلاحيات جداول خالص — قبل تسجيل الدخول مفيش قراءة بيانات.
+-- =====================================================================
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+alter default privileges in schema public grant usage, select on sequences to authenticated;
+
 
 -- ====================== بيانات البداية (seed) ======================
 -- بيانات البداية: البوكسات التلاتة + الخامات + الكميات (من جداول التكلفة). الرصيد صفر — ادخله من صفحة المخزون.
