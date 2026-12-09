@@ -702,3 +702,48 @@ update public.settings set data = jsonb_build_object(
     jsonb_build_object('name','نقل وتوصيل','kind','opex','form','general','items', jsonb_build_array('توصيل ونقل')),
     jsonb_build_object('name','صيانة ومعدات','kind','opex','form','general','items', jsonb_build_array('صيانة مطبخ','أدوات ومعدات'))
   )) || data where id = 1;
+
+-- =====================================================================
+--  الدفعة ٢: تقفيل يوم الكاشير (insert-only — الكتابة من خلال close_day() بس)
+-- =====================================================================
+create table if not exists public.day_closings (
+  id              uuid primary key default gen_random_uuid(),
+  date            date not null,
+  user_id         uuid references public.profiles default auth.uid(),
+  user_name       text,
+  expected_count  int not null,       -- عدد الأوردرات المسلّمة حسب السيستم (محسوب في السيرفر)
+  confirmed_count int not null,       -- اللي الكاشير أكّده (زي الإمضاء)
+  order_ids       uuid[] not null default '{}',
+  details         jsonb not null default '{}'::jsonb,   -- أسباب الأوردرات اللي ما اتسلّمتش + البوكسات المسلّمة
+  notes           text,
+  discrepancy     boolean not null default false,
+  created_at      timestamptz not null default now()
+);
+create index if not exists day_closings_date_idx on public.day_closings (date);
+alter table public.day_closings enable row level security;
+drop policy if exists p_day_closings_sel on public.day_closings;
+create policy p_day_closings_sel on public.day_closings for select using (public.is_admin() or user_id = auth.uid());
+-- مفيش policy للـ insert/update/delete: محدش يقدر يعدّل أو يمسح تقفيل، حتى المالك.
+
+create or replace function public.close_day(p_date date, p_confirmed int, p_notes text default null, p_reasons jsonb default '{}'::jsonb)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_expected int; v_ids uuid[]; v_p record; v_id uuid; v_boxes jsonb;
+begin
+  if not public.is_staff() then raise exception 'not allowed'; end if;
+  if p_confirmed is null or p_confirmed < 0 then raise exception 'اكتب عدد الأوردرات اللي سلّمتها'; end if;
+  select count(*), coalesce(array_agg(id), '{}') into v_expected, v_ids from orders where delivery_date = p_date and status = 'delivered';
+  for v_p in select id, order_no from orders where delivery_date = p_date and status not in ('delivered','cancelled') loop
+    if coalesce(nullif(trim(p_reasons->>(v_p.id::text)), ''), '') = '' then raise exception 'حدد سبب عدم تسليم أوردر #%', v_p.order_no; end if;
+  end loop;
+  if p_confirmed <> v_expected and coalesce(trim(p_notes), '') = '' then
+    raise exception 'العدد (%) مختلف عن السيستم (%) — اكتب السبب', p_confirmed, v_expected; end if;
+  select coalesce(jsonb_object_agg(box_name, q), '{}'::jsonb) into v_boxes from (
+    select oi.box_name, sum(oi.qty) q from order_items oi join orders o on o.id = oi.order_id
+    where o.delivery_date = p_date and o.status = 'delivered' group by oi.box_name) x;
+  insert into day_closings (date, user_id, user_name, expected_count, confirmed_count, order_ids, details, notes, discrepancy)
+  values (p_date, auth.uid(), public.my_name(), v_expected, p_confirmed, v_ids,
+          jsonb_build_object('reasons', coalesce(p_reasons, '{}'::jsonb), 'boxes', v_boxes), p_notes, p_confirmed <> v_expected)
+  returning id into v_id;
+  perform public.log_event('day_closed', jsonb_build_object('date', p_date, 'expected', v_expected, 'confirmed', p_confirmed, 'discrepancy', p_confirmed <> v_expected));
+  return v_id;
+end $$;

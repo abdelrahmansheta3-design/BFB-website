@@ -14,6 +14,8 @@ import Reports from './pages/Reports.jsx';
 import Settings from './pages/Settings.jsx';
 import Expenses from './pages/Expenses.jsx';
 import Closing from './pages/Closing.jsx';
+import Closings from './pages/Closings.jsx';
+import DayClosePage, { DayCloseModal } from './pages/DayClose.jsx';
 import Stocktake from './pages/Stocktake.jsx';
 import { OrderView } from './pages/Orders.jsx';
 
@@ -25,6 +27,8 @@ const PAGES = [
   { id: 'orders', ic: '🧾', label: 'الأوردرات', C: Orders, admin: true },
   { id: 'inventory', ic: '📦', label: 'المخزون', C: Inventory },
   { id: 'recipes', ic: '🍱', label: 'البوكسات', C: Recipes },
+  { id: 'dayclose', ic: '✍️', label: 'تقفيل اليوم', C: DayClosePage, cashierOnly: true },
+  { id: 'closings', ic: '📝', label: 'تقفيل الكاشير', C: Closings, admin: true },
   { id: 'dues', ic: '💰', label: 'المدفوعات', C: Dues, admin: true },
   { id: 'expenses', ic: '💳', label: 'المصاريف والموردين', C: Expenses, admin: true },
   { id: 'closing', ic: '🧮', label: 'الإقفال (الربح)', C: Closing, admin: true },
@@ -43,6 +47,7 @@ export default function App() {
   const [active, setActive] = useState('page:today');
   const seq = useRef(0);
   const [toast, setToast] = useState(null);
+  const [closing, setClosing] = useState(false);
 
   const flash = useCallback((msg, err) => { setToast({ msg, err }); setTimeout(() => setToast(null), err ? 4500 : 2200); }, []);
   const refresh = useCallback(async () => { try { setData(enrich(await api.load())); } catch (e) { flash(e.message, true); } }, [flash]);
@@ -84,19 +89,27 @@ export default function App() {
   }, [refresh, flash]);
 
   const alerts = useMemo(() => {
-    if (!data) return { low: [], dueToday: [], overdue: [], supOver: [], supToday: [], supSoon: [] };
+    if (!data) return { low: [], dueToday: [], overdue: [], supOver: [], supToday: [], supSoon: [], closeDiff: [] };
     const low = data.materials.filter((m) => m.active && stockState(m) !== 'ok');
     const t = iso(); const open = (data.dues || []).filter((d) => !d.paid);
     const days = Number(data.settings?.data?.due_alert_days ?? 3);
     const sd = (data.expenses || []).filter((e) => !e.paid && e.due_date);
     return { low, dueToday: open.filter((d) => d.due_date === t), overdue: open.filter((d) => d.due_date < t),
+      closeDiff: (data.day_closings || []).filter((c) => c.discrepancy && c.date >= addDays(t, -3)),
       supOver: sd.filter((e) => e.due_date < t), supToday: sd.filter((e) => e.due_date === t), supSoon: sd.filter((e) => e.due_date > t && e.due_date <= addDays(t, days)) };
   }, [data]);
 
   if (user === undefined) return null;
   if (!user) return <Login onDone={setUser} />;
 
-  const pages = PAGES.filter((p) => !p.admin || isAdmin);
+  const doLogout = async () => { await api.signOut(); setUser(null); setData(null); setClosing(false); setTabs([{ id: 'page:today', kind: 'page', page: 'today' }]); setActive('page:today'); };
+  const needsClose = () => {
+    if (user.role !== 'cashier') return false; const t = iso();
+    const os = data.orders.filter((o) => o.delivery_date === t && o.status !== 'cancelled'); if (!os.length) return false;
+    const dn = os.filter((o) => o.status === 'delivered').length; const last = (data.day_closings || []).find((c) => c.date === t);
+    return !(last && last.expected_count === dn && dn === os.length);
+  };
+  const pages = PAGES.filter((p) => (!p.admin || isAdmin) && (!p.cashierOnly || !isAdmin));
   const activeTab = tabs.find((t) => t.id === active) || tabs[0];
   const page = activeTab.kind === 'page' ? activeTab.page : null;
   const tabTitle = (t) => {
@@ -104,7 +117,7 @@ export default function App() {
     const o = data?.orders.find((x) => x.id === t.orderId);
     return o ? `أوردر #${o.order_no}` : 'أوردر جديد';
   };
-  const badge = (id) => id === 'inventory' ? alerts.low.length : id === 'dues' ? alerts.dueToday.length + alerts.overdue.length : id === 'expenses' ? alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length : 0;
+  const badge = (id) => id === 'inventory' ? alerts.low.length : id === 'dues' ? alerts.dueToday.length + alerts.overdue.length : id === 'expenses' ? alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length : id === 'closings' ? alerts.closeDiff.length : 0;
   const ctx = { user, isAdmin, data, settings, refresh, act, flash, alerts, go: openPage, openPage, openOrder, newOrder, closeTab, replaceTab };
 
   return (
@@ -120,10 +133,11 @@ export default function App() {
                 {badge(p.id) > 0 && <span className="badge red">{badge(p.id)}</span>}
               </a>
             ))}
+            <button className="only-m" onClick={() => (data && needsClose() ? setClosing(true) : doLogout())}><span className="ic">🚪</span>خروج</button>
           </nav>
           <div className="me">
             <b>{user.full_name}</b><span className="muted">{ROLE[user.role]}</span>
-            <button className="btn sm" onClick={async () => { await api.signOut(); setUser(null); setData(null); setTabs([{ id: 'page:today', kind: 'page', page: 'today' }]); setActive('page:today'); }}>خروج</button>
+            <button className="btn sm" onClick={() => (data && needsClose() ? setClosing(true) : doLogout())}>خروج</button>
           </div>
         </aside>
         <main className="main">
@@ -138,6 +152,7 @@ export default function App() {
           })}
         </main>
       </div>
+      {closing && <DayCloseModal onClose={() => setClosing(false)} onDone={doLogout} onSkip={async () => { try { await api.log('logout_without_close'); } catch { /* */ } doLogout(); }} />}
       {toast && <div className={'toast' + (toast.err ? ' err' : '')}>{toast.msg}</div>}
     </Ctx.Provider>
   );

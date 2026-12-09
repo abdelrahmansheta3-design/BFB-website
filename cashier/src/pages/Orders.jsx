@@ -3,6 +3,8 @@ import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { DEFAULT_PACKAGES, addDays, boxCount, dateShort, iso, money, paidOf, PAY, STATUS, timeOnly } from '../lib/util.js';
 import { Badge, Empty, Field, Modal } from '../ui.jsx';
+import LabelsModal from './Labels.jsx';
+import { qrKind } from '../lib/labels.js';
 
 const blank = (s) => ({
   customer_name: '', company: '', customer_phone: '', receiver_name: '', receiver_phone: '', address: '', map_link: '',
@@ -16,6 +18,7 @@ export function OrderView({ tabId, orderId }) {
   const isNew = !orderId;
   const onClose = () => closeTab(tabId);
   const [tab, setTab] = useState('details');
+  const [lbl, setLbl] = useState(false);
   const [f, setF] = useState(() => order ? { ...order } : blank(settings));
   const [items, setItems] = useState(() => order ? order.order_items.map((i) => ({ ...i })) : [{ box_id: data.boxes[0]?.id, box_name: data.boxes[0]?.name, qty: 10, unit_price: data.boxes[0]?.price || 0 }]);
   const [pay, setPay] = useState({ pct: 50, method: 'transfer', due: addDays(iso(), 14) });
@@ -54,7 +57,7 @@ export function OrderView({ tabId, orderId }) {
   if (!isNew && !order) return <div className="empty">الأوردر ده اتمسح</div>;
   return (
     <div className="card" style={{ maxWidth: 1000 }}>
-      <div className="top"><h1>{isNew ? 'أوردر جديد' : `أوردر #${order.order_no}`}</h1><span className="sp" /><button className="btn" onClick={onClose}>إغلاق التاب ✕</button></div>
+      <div className="top"><h1>{isNew ? 'أوردر جديد' : `أوردر #${order.order_no}`}</h1><span className="sp" />{!isNew && <button className="btn" onClick={() => setLbl(true)}>🏷 ملصق QR</button>}<button className="btn" onClick={onClose}>إغلاق التاب ✕</button></div>
       {!isNew && <div className="tabs"><button className={'tab' + (tab === 'details' ? ' on' : '')} onClick={() => setTab('details')}>التفاصيل</button><button className={'tab' + (tab === 'pay' ? ' on' : '')} onClick={() => setTab('pay')}>الدفع</button></div>}
       {tab === 'details' && <>
         <div className="form">
@@ -66,7 +69,8 @@ export function OrderView({ tabId, orderId }) {
           <Field label="تاريخ التسليم" req><input type="date" value={f.delivery_date} onChange={set('delivery_date')} /></Field>
           <Field label="ميعاد التسليم"><input type="time" value={timeOnly(f.delivery_time)} onChange={set('delivery_time')} /></Field>
           <Field label="العنوان" full><input value={f.address || ''} onChange={set('address')} /></Field>
-          <Field label="لينك الموقع (اختياري)" full><input dir="ltr" value={f.map_link || ''} onChange={set('map_link')} /></Field>
+          <Field label="لينك الموقع (اختياري)" full><input dir="ltr" value={f.map_link || ''} onChange={set('map_link')} placeholder="https://maps.app.goo.gl/…" />
+            <span className={qrKind(f) === 'pin' ? 'ok-t' : 'warn-t'} style={{ fontSize: 12 }}>{qrKind(f) === 'pin' ? '✓ الـQR هيفتح الموقع المثبّت بالظبط' : qrKind(f) === 'search' ? '⚠ من غير لينك: الـQR هيبحث بالعنوان بس (أقل دقة). الصق لينك Google Maps (Share ← Copy link) عشان السواق يوصل بالظبط.' : 'اكتب العنوان أو الصق لينك الموقع عشان يتعمل QR للسواق.'}</span></Field>
         </div>
         <h3 style={{ margin: '18px 0 8px' }}>البوكسات</h3>
         <div className="tw"><table><thead><tr><th>النوع</th><th>العدد</th><th>سعر البوكس</th><th className="num">الإجمالي</th><th /></tr></thead><tbody>
@@ -112,6 +116,7 @@ export function OrderView({ tabId, orderId }) {
         {isNew && <p className="muted small" style={{ marginTop: 8 }}>الأوردر هيتسجّل باسم: {f.attributed_to} · اتعمل بواسطة {user.full_name}</p>}
       </>}
       {tab === 'pay' && <PayPanel order={order} />}
+      {lbl && order && <LabelsModal orders={[{ ...order, ...f, order_items: items }]} onClose={() => setLbl(false)} />}
     </div>
   );
 }

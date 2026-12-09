@@ -181,3 +181,19 @@ tr.hl td{background:var(--cream)}
 .picker .gname{font-size:12px;color:var(--muted);font-weight:700;margin:4px 0}
 .picker .chip{border:1px solid transparent;cursor:pointer}.picker .chip:hover,.picker .chip.sel{border-color:var(--brand);background:var(--brand)!important;color:#fff}
 .picker .addrow{border-top:1px solid var(--line);padding-top:8px}
+
+/* ---- ملصقات QR (A6) — بتظهر في المعاينة وفي الطباعة ---- */
+.lb{width:105mm;height:148mm;padding:6mm;box-sizing:border-box;display:flex;flex-direction:column;gap:2.4mm;background:#fff;color:#000;border:1px solid #ccc;font-size:11.5pt;line-height:1.35;break-after:page;page-break-after:always;overflow:hidden;direction:rtl}
+.lb-h{display:flex;align-items:center;gap:3mm;border-bottom:2px solid #F06101;padding-bottom:2mm}
+.lb-h img{width:11mm;height:11mm;border-radius:2mm}.lb-h b{font-size:15pt;color:#F06101}.lb-no{margin-inline-start:auto;font-weight:700}.lb-t{font-size:16pt;font-weight:800;background:#F06101;color:#fff;border-radius:2mm;padding:0 3mm}
+.lb-n{font-size:19pt;font-weight:800;line-height:1.15}.lb-c{color:#444}
+.lb-p b{font-size:13pt}.lb-a{font-size:12pt;font-weight:600}
+.lb-b{display:flex;flex-wrap:wrap;gap:2mm;align-items:center}.lb-b span{border:1.5px solid #000;border-radius:2mm;padding:.5mm 2.5mm;font-weight:600}.lb-b span b{font-size:15pt}.lb-b em{margin-inline-start:auto;font-style:normal;font-weight:800;font-size:13pt}
+.lb-note{background:#fff3c4;border:1px dashed #b88a00;border-radius:2mm;padding:1.5mm 2.5mm;font-weight:600;font-size:11pt}
+.lb-q{margin-top:auto;display:flex;align-items:center;gap:4mm;justify-content:center}
+.lb-q .qr{width:38mm;height:38mm}.lb-q .qr svg{width:100%;height:100%;display:block}.lb-q small{color:#555;font-size:10pt}
+.labels-grid{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.labels-grid .lbw{zoom:.62;box-shadow:var(--shadow)}
+@media print{#print-root.labels{padding:0!important}#print-root.labels .lb{border:0}}
+.nav .only-m{display:none}
+@media(max-width:860px){.nav .only-m{display:flex}}

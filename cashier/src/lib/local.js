@@ -14,7 +14,7 @@ let db = null;
 const load = () => { if (!db) { try { db = JSON.parse(ls.get(KEY)); } catch { /* */ } } if (!db) { db = seedData(); save(); } migrate(db); return db; };
 const OLD_ITEM = { 'خامات أكل': 'أكل', 'مشروبات': 'مياه', 'تغليف وكراتين': 'كراتين', 'صيانة مركبات': 'صيانة عربية', 'تأمين وترخيص مركبات': 'تأمين وترخيص', 'توصيل ونقل': 'توصيل ونقل', 'تسويق وإعلانات': 'سوشيال ميديا' };
 function migrate(d) {
-  ['suppliers', 'vehicles', 'expenses', 'expense_payments', 'month_locks', 'inventory_counts'].forEach((k) => { d[k] ||= []; });
+  ['suppliers', 'vehicles', 'expenses', 'expense_payments', 'month_locks', 'inventory_counts', 'day_closings'].forEach((k) => { d[k] ||= []; });
   d.materials.forEach((m) => { if (m.avg_cost == null) { m.avg_cost = (Number(m.purchase_price) || 0) / (Number(m.price_per) || 1); m.last_cost = m.avg_cost; } });
   d.settings.data.expense_groups ||= DEFAULT_GROUPS; d.settings.data.due_alert_days ??= 3;
   const groups = d.settings.data.expense_groups;
@@ -60,7 +60,7 @@ export const local = {
   async signOut() { log('logout'); save(); ls.del(SES); },
   async load() {
     const d = load(); const admin = isAdmin();
-    const out = { settings: d.settings, boxes: d.boxes, box_items: d.box_items, materials: d.materials, orders: d.orders, stock_movements: d.stock_movements.slice(0, 300) };
+    const out = { day_closings: d.day_closings.filter((c) => admin || c.user_id === me()?.id), settings: d.settings, boxes: d.boxes, box_items: d.box_items, materials: d.materials, orders: d.orders, stock_movements: d.stock_movements.slice(0, 300) };
     if (admin) Object.assign(out, { payments: d.payments, dues: d.dues, employees: d.employees, hr_adjustments: d.hr_adjustments, suppliers: d.suppliers, vehicles: d.vehicles, expenses: d.expenses, expense_payments: d.expense_payments, month_locks: d.month_locks, inventory_counts: d.inventory_counts, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300) });
     return JSON.parse(JSON.stringify(out));
   },
@@ -150,6 +150,18 @@ export const local = {
     rows.forEach((r) => { const m = d.materials.find((x) => x.id === r.material_id); if (!m) return; const row = { month, material_id: r.material_id, qty: Number(r.qty), value: Math.round(Number(r.qty) * matCostPerUnit(m) * 100) / 100, created_at: new Date().toISOString() };
       const i = d.inventory_counts.findIndex((c) => c.month === month && c.material_id === r.material_id); if (i >= 0) d.inventory_counts[i] = { ...d.inventory_counts[i], ...row }; else d.inventory_counts.push({ id: uid(), ...row }); });
     log('counts_saved', { month }); save();
+  },
+  // تقفيل يوم الكاشير: insert-only — ما فيش تعديل ولا مسح. العدد المتوقع بيتحسب هنا مش من الواجهة.
+  async closeDay(date, confirmed, notes = '', reasons = {}) {
+    const d = load(); need(me()); const n = Number(confirmed);
+    if (!Number.isFinite(n) || n < 0 || confirmed === '' || confirmed == null) throw new Error('اكتب عدد الأوردرات اللي سلّمتها');
+    const day = d.orders.filter((o) => o.delivery_date === date);
+    const delivered = day.filter((o) => o.status === 'delivered');
+    for (const o of day.filter((x) => !['delivered', 'cancelled'].includes(x.status))) if (!String(reasons[o.id] || '').trim()) throw new Error(`حدد سبب عدم تسليم أوردر #${o.order_no}`);
+    if (n !== delivered.length && !String(notes || '').trim()) throw new Error(`العدد (${n}) مختلف عن السيستم (${delivered.length}) — اكتب السبب`);
+    const boxes = {}; delivered.forEach((o) => o.order_items.forEach((i) => { boxes[i.box_name] = (boxes[i.box_name] || 0) + i.qty; }));
+    const c = { id: uid(), date, user_id: me()?.id, user_name: me()?.full_name, expected_count: delivered.length, confirmed_count: n, order_ids: delivered.map((o) => o.id), details: { reasons, boxes }, notes: notes || '', discrepancy: n !== delivered.length, created_at: new Date().toISOString() };
+    d.day_closings.unshift(c); log('day_closed', { date, expected: delivered.length, confirmed: n, discrepancy: c.discrepancy }); save(); return c.id;
   },
   async createUser({ username, password, full_name, role }) {
     need(isAdmin()); const d = load(); username = username.trim().toLowerCase();

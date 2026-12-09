@@ -35,3 +35,14 @@ export function exportPdf(title, subtitle, sections) {
   window.addEventListener('afterprint', done);
   try { window.print(); } catch { done(); }
 }
+
+// طباعة HTML جاهز (ملصقات...). pageSize مثلًا 'A6' — بنضيف @page مؤقتًا وبنشيله بعد الطباعة.
+export function printHtml(html, { pageSize = 'A4', cls = '' } = {}) {
+  document.getElementById('print-root')?.remove(); document.getElementById('print-page')?.remove();
+  const root = document.createElement('div'); root.id = 'print-root'; root.className = cls; root.innerHTML = html; document.body.appendChild(root);
+  const st = document.createElement('style'); st.id = 'print-page'; st.textContent = `@page{size:${pageSize};margin:0}`; document.head.appendChild(st);
+  document.body.classList.add('printing');
+  const done = () => { document.body.classList.remove('printing'); root.remove(); st.remove(); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  try { window.print(); } catch { done(); }
+}

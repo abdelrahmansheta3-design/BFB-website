@@ -34,6 +34,7 @@ export const remote = {
     const jobs = {
       settings: sel('settings').then(ok), boxes: sel('boxes').order('sort').then(ok), box_items: sel('box_items').order('sort').then(ok),
       materials: sel('materials').order('name').then(ok), orders: sel('orders', '*, order_items(*)').order('delivery_date', { ascending: false }).limit(1000).then(ok),
+      day_closings: sel('day_closings').order('created_at', { ascending: false }).limit(500).then(ok),
       stock_movements: sel('stock_movements').order('created_at', { ascending: false }).limit(300).then(ok),
     };
     if (admin) Object.assign(jobs, {
@@ -67,6 +68,7 @@ export const remote = {
   async lockMonth(m) { ok(await supabase.rpc('lock_month', { p_month: m })); },
   async unlockMonth(m) { ok(await supabase.rpc('unlock_month', { p_month: m })); },
   async saveCounts(month, rows) { ok(await supabase.rpc('save_counts', { p_month: month, p_rows: rows })); },
+  async closeDay(date, confirmed, notes = '', reasons = {}) { return ok(await supabase.rpc('close_day', { p_date: date, p_confirmed: confirmed === '' || confirmed == null ? null : Number(confirmed), p_notes: notes || null, p_reasons: reasons })); },
   async createUser({ username, password, full_name, role }) {
     const { data, error } = await tempClient.auth.signUp({ email: email(username), password, options: { data: { username: username.trim().toLowerCase(), full_name } } });
     if (error) throw new Error(error.message);

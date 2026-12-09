@@ -21,9 +21,11 @@ export const PAY = { cash: 'كاش', transfer: 'تحويل', cheque: 'شيك', c
 export const ROLE = { owner: 'مالك', manager: 'مدير', cashier: 'كاشير', pending: 'معلّق' };
 export const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 export const ACTION = {
-  login: 'فتح السيستم', logout: 'قفل السيستم', order_created: 'عمل أوردر', order_updated: 'عدّل أوردر',
+  login: 'فتح السيستم', logout: 'قفل السيستم', logout_without_close: 'خرج من غير تقفيل اليوم', order_created: 'عمل أوردر', order_updated: 'عدّل أوردر',
   order_status: 'غيّر حالة أوردر', order_deleted: 'مسح أوردر', stock_received: 'استلم خامات',
   stock_adjusted: 'عدّل المخزون', row_saved: 'حفظ بيانات', row_deleted: 'مسح بيانات',
+  expense_recorded: 'سجّل مصروف', expense_paid: 'دفع لمورد', expense_deleted: 'مسح مصروف', counts_saved: 'حفظ جرد',
+  month_locked: 'قفل شهر', month_unlocked: 'فتح شهر', day_closed: 'قفل اليوم',
 };
 export const stockState = (m) => (Number(m.stock) <= 0 ? 'out' : Number(m.stock) <= Number(m.min_stock) && Number(m.min_stock) > 0 ? 'low' : 'ok');
 // تكلفة الوحدة (جرام/مل/قطعة): متوسط مرجّح لو اتحسب من مشتريات، وإلا سعر الشراء المدخل

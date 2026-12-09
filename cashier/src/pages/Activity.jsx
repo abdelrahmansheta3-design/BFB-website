@@ -3,7 +3,7 @@ import { useApp } from '../App.jsx';
 import { ACTION, dateTime, ROLE, STATUS } from '../lib/util.js';
 import { Badge, Empty } from '../ui.jsx';
 
-const detail = (l) => { const d = l.details || {}; return [d.order_no && `#${d.order_no}`, d.status && STATUS[d.status], d.material, d.qty && `+${d.qty}`, d.delta && (d.delta > 0 ? '+' : '') + d.delta].filter(Boolean).join(' · '); };
+const detail = (l) => { const d = l.details || {}; return [d.order_no && `#${d.order_no}`, d.status && STATUS[d.status], d.material, d.qty && `+${d.qty}`, d.delta && (d.delta > 0 ? '+' : '') + d.delta, d.category, d.amount != null && `${d.amount} درهم`, d.month, d.date, d.confirmed != null && `أكّد ${d.confirmed} من ${d.expected}`, d.discrepancy && '⚠ فرق'].filter(Boolean).join(' · '); };
 
 export default function Activity() {
   const { data } = useApp(); const [who, setWho] = useState('all');

@@ -3,8 +3,9 @@ import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { addDays, boxCount, dayLabel, dayShort, fmtQty, iso, num, NEXT, NEXT_LABEL, paidOf, STATUS, timeOnly, UNIT, money } from '../lib/util.js';
 import { Badge, Empty } from '../ui.jsx';
+import LabelsModal from './Labels.jsx';
 
-export function OrderCard({ o, onOpen }) {
+export function OrderCard({ o, onOpen, onLabel }) {
   const { isAdmin, act, data } = useApp();
   const paid = isAdmin ? paidOf(data, o.id) : null;
   const pay = isAdmin ? (paid >= o.total - 0.01 ? ['مدفوع', 'ok'] : paid > 0 ? ['مدفوع جزئيًا', 'warn'] : ['غير مدفوع', 'bad']) : null;
@@ -32,6 +33,7 @@ export function OrderCard({ o, onOpen }) {
         {next && o.status !== 'cancelled' && <button className="btn pri" onClick={() => act(() => api.setStatus(o.id, next), NEXT_LABEL[o.status] + ' ✓')}>{NEXT_LABEL[o.status]}</button>}
         {o.status !== 'new' && o.status !== 'cancelled' && <button className="btn sm ghost" onClick={() => act(() => api.setStatus(o.id, 'new'), 'رجع جديد')}>رجّعه جديد</button>}
         <span className="sp" />
+        <button className="btn sm" onClick={() => onLabel(o)}>🏷 ملصق QR</button>
         {isAdmin && <button className="btn sm" onClick={() => onOpen(o)}>تفاصيل / تعديل</button>}
       </div>
     </div>
@@ -41,6 +43,7 @@ export function OrderCard({ o, onOpen }) {
 export default function Today() {
   const { data, isAdmin, alerts, go, openOrder } = useApp();
   const [day, setDay] = useState(iso());
+  const [labels, setLabels] = useState(null);
   const today = iso();
   const days = Array.from({ length: 10 }, (_, i) => addDays(today, i));
   const live = (o) => o.status !== 'cancelled';
@@ -61,7 +64,7 @@ export default function Today() {
 
   return (
     <>
-      <div className="top"><h1>{day === today ? 'النهاردة' : 'أوردرات'} — {dayLabel(day)}</h1><span className="sp" /><input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ width: 160 }} /></div>
+      <div className="top"><h1>{day === today ? 'النهاردة' : 'أوردرات'} — {dayLabel(day)}</h1><span className="sp" />{orders.length > 0 && <button className="btn" onClick={() => setLabels(orders)}>🖨 ملصقات اليوم ({orders.length})</button>}<input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ width: 160 }} /></div>
       {alerts.low.length > 0 && <div className="banner warn">⚠️ <span>{alerts.low.length} صنف في المخزون قرّب يخلص أو خلص</span><span className="sp" /><button className="btn sm" onClick={() => go('inventory')}>شوفهم</button></div>}
       {isAdmin && alerts.dueToday.length + alerts.overdue.length > 0 && <div className="banner bad">💰 <span>{alerts.dueToday.length} مستحق النهاردة · {alerts.overdue.length} متأخر</span><span className="sp" /><button className="btn sm" onClick={() => go('dues')}>المدفوعات</button></div>}
       {isAdmin && alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length > 0 && <div className="banner bad">🧾 <span>{alerts.supToday.length > 0 ? <b>ادفع النهاردة لـ {alerts.supToday.length} مورد · </b> : null}{alerts.supOver.length > 0 ? `${alerts.supOver.length} متأخر · ` : ''}{alerts.supSoon.length > 0 ? `${alerts.supSoon.length} قرّب ميعاده` : ''}</span><span className="sp" /><button className="btn sm" onClick={() => go('expenses')}>حساب الموردين</button></div>}
@@ -89,8 +92,9 @@ export default function Today() {
         </tbody></table></div>}
       </div>}
       <div className="grid">
-        {orders.length === 0 ? <Empty>مفيش أوردرات في اليوم ده</Empty> : orders.map((o) => <OrderCard key={o.id} o={o} onOpen={(x) => openOrder(x.id)} />)}
+        {orders.length === 0 ? <Empty>مفيش أوردرات في اليوم ده</Empty> : orders.map((o) => <OrderCard key={o.id} o={o} onOpen={(x) => openOrder(x.id)} onLabel={(x) => setLabels([x])} />)}
       </div>
+      {labels && <LabelsModal orders={labels} onClose={() => setLabels(null)} />}
     </>
   );
 }
