@@ -26,7 +26,8 @@ export const ACTION = {
   stock_adjusted: 'عدّل المخزون', row_saved: 'حفظ بيانات', row_deleted: 'مسح بيانات',
 };
 export const stockState = (m) => (Number(m.stock) <= 0 ? 'out' : Number(m.stock) <= Number(m.min_stock) && Number(m.min_stock) > 0 ? 'low' : 'ok');
-export const matCostPerUnit = (m) => (Number(m.purchase_price) || 0) / (Number(m.price_per) || 1);
+// تكلفة الوحدة (جرام/مل/قطعة): متوسط مرجّح لو اتحسب من مشتريات، وإلا سعر الشراء المدخل
+export const matCostPerUnit = (m) => (Number(m.avg_cost) > 0 ? Number(m.avg_cost) : (Number(m.purchase_price) || 0) / (Number(m.price_per) || 1));
 export const paidOf = (data, orderId) => (data.payments || []).filter((p) => p.order_id === orderId).reduce((s, p) => s + Number(p.amount), 0);
 export const boxCount = (o) => (o.order_items || []).reduce((s, i) => s + i.qty, 0);
 
@@ -38,8 +39,32 @@ export const fmtQty = (n, unit) => {
   if ((unit === 'g' || unit === 'ml') && a >= 1000) return `${num(v / 1000)} ${unit === 'g' ? 'كجم' : 'لتر'}`;
   return `${num(v)} ${UNIT[unit] || ''}`.trim();
 };
-export const EXPENSE_CATS = ['خامات أكل', 'مشروبات', 'تغليف وكراتين', 'إيجار', 'مرتبات', 'توصيل ونقل', 'تسويق وإعلانات', 'كهرباء ومياه', 'بنزين', 'صيانة مركبات', 'تأمين وترخيص مركبات', 'مخالفات', 'شراء مركبة', 'أخرى'];
-export const VEHICLE_CATS = ['بنزين', 'صيانة مركبات', 'تأمين وترخيص مركبات', 'مخالفات', 'شراء مركبة', 'أخرى'];
-export const CAPITAL_CATS = ['شراء مركبة']; // أصول — مش بتتحسب في الإقفال إلا لو اخترتها
-export const SUPPLIER_KINDS = ['أكل', 'شرب', 'تغليف وكراتين', 'خدمات', 'مركبات', 'أخرى'];
+// مجموعات وبنود المصاريف. kind: goods = بضاعة (COGS) | opex = مصاريف تشغيل | capital = أصول. form: شكل الخانات اللي بتظهر.
+export const DEFAULT_GROUPS = [
+  { name: 'خامات وبضاعة', kind: 'goods', form: 'material', items: ['أكل', 'عيش', 'مياه', 'عصير', 'علب', 'كراتين'] },
+  { name: 'مركبات', kind: 'opex', form: 'vehicle', items: ['بنزين', 'صيانة عربية', 'سالك', 'باركينج', 'تأمين وترخيص', 'مخالفات'] },
+  { name: 'مركبات — أصول', kind: 'capital', form: 'vehicle', items: ['شراء مركبة'] },
+  { name: 'تسويق', kind: 'opex', form: 'marketing', items: ['سوشيال ميديا', 'إعلانات مدفوعة', 'تصوير ومحتوى', 'مطبوعات'] },
+  { name: 'إيجار ومرافق', kind: 'opex', form: 'general', items: ['إيجار', 'كهرباء ومياه', 'إنترنت وتليفون'] },
+  { name: 'مرتبات وعمالة', kind: 'opex', form: 'general', items: ['مرتبات', 'عمولة', 'مكافآت'] },
+  { name: 'نقل وتوصيل', kind: 'opex', form: 'general', items: ['توصيل ونقل'] },
+  { name: 'صيانة ومعدات', kind: 'opex', form: 'general', items: ['صيانة مطبخ', 'أدوات ومعدات'] },
+];
+export const GROUP_KINDS = { goods: 'بضاعة (تكلفة مبيعات)', opex: 'مصاريف تشغيل', capital: 'أصول (مش مصروف)' };
+export const GROUP_FORMS = { material: 'خامات (مرتبطة بالمخزون)', vehicle: 'مركبة', marketing: 'تسويق', general: 'عام' };
+export const getGroups = (settings) => (settings?.expense_groups?.length ? settings.expense_groups : DEFAULT_GROUPS);
+export const groupOf = (groups, item) => groups.find((g) => g.items.includes(item));
+export const HR_ITEM = 'مرتبات'; export const COMM_ITEM = 'عمولة'; // بتتحسب من الموارد البشرية / العمولة لو فعّلتهم في الإقفال
+export const SUPPLIER_KINDS = ['أكل', 'شرب', 'تغليف وكراتين', 'خدمات', 'مركبات', 'تسويق', 'أخرى'];
 export const PAY_EXP = { cash: 'كاش', transfer: 'تحويل', cheque: 'شيك', card: 'كارت', credit: 'آجل' };
+
+// دفعات المصاريف: نربط كل مصروف بإجمالي المدفوع والمتبقي
+export function enrich(d) {
+  if (!d.expenses) return d;
+  const paid = {}; (d.expense_payments || []).forEach((p) => { paid[p.expense_id] = (paid[p.expense_id] || 0) + Number(p.amount); });
+  d.expenses = d.expenses.map((e) => { const pa = Math.round((paid[e.id] || 0) * 100) / 100; const rem = Math.max(Math.round((Number(e.amount) - pa) * 100) / 100, 0); return { ...e, paid_amount: pa, remaining: rem, paid: rem <= 0.004 }; });
+  return d;
+}
+export const addMonths = (m, n) => { const d = new Date(m + '-15T12:00:00'); d.setMonth(d.getMonth() + n); return iso(d).slice(0, 7); };
+// وحدة القياس الكبيرة (كجم / لتر) ومعاملها
+export const BIG = { g: ['كجم', 1000], ml: ['لتر', 1000] };

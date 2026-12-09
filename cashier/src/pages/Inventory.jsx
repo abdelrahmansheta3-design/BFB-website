@@ -80,14 +80,14 @@ export default function Inventory() {
             <button className="btn pri" onClick={() => setRec(m)}>+ استلام</button>
           </div>); })}
       </div> : tab === 'stock' ? <div className="card tw">
-        {list.length === 0 ? <Empty>مفيش خامات</Empty> : <table><thead><tr><th>الخامة</th><th className="num">المتاح</th><th className="num">حد التنبيه</th><th>الحالة</th>{isAdmin && <th className="num">التكلفة/وحدة</th>}<th /></tr></thead><tbody>
+        {list.length === 0 ? <Empty>مفيش خامات</Empty> : <table><thead><tr><th>الخامة</th><th className="num">المتاح</th><th className="num">حد التنبيه</th><th>الحالة</th>{isAdmin && <th className="num">متوسط التكلفة</th>}<th /></tr></thead><tbody>
           {list.map((m) => { const s = stockState(m); return (
             <tr key={m.id} style={{ opacity: m.active ? 1 : .5 }}>
               <td><b>{m.name}</b>{m.category === 'packaging' && <> <Badge kind="gray">تغليف</Badge></>}</td>
               <td className={'num b ' + (s === 'out' ? 'bad-t' : s === 'low' ? 'warn-t' : '')}>{fmtQty(m.stock, m.unit)}</td>
               <td className="num muted">{m.min_stock ? fmtQty(m.min_stock, m.unit) : '—'}</td>
               <td>{s === 'out' ? <Badge kind="bad">خلص</Badge> : s === 'low' ? <Badge kind="warn">قرّب يخلص</Badge> : <Badge kind="ok">تمام</Badge>}</td>
-              {isAdmin && <td className="num muted small">{money(matCostPerUnit(m) * (m.unit === 'pcs' ? 1 : 1000))} / {m.unit === 'pcs' ? 'قطعة' : m.unit === 'g' ? 'كجم' : 'لتر'}</td>}
+              {isAdmin && <td className="num muted small">{money(matCostPerUnit(m) * (m.unit === 'pcs' ? 1 : 1000))} / {m.unit === 'pcs' ? 'قطعة' : m.unit === 'g' ? 'كجم' : 'لتر'}{Number(m.last_cost) > 0 && <div>آخر شراء: {money(Number(m.last_cost) * (m.unit === 'pcs' ? 1 : 1000))}</div>}</td>}
               <td><div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn sm pri" onClick={() => setRec(m)}>+ استلام</button>{isAdmin && <button className="btn sm" onClick={() => setEdit(m)}>تعديل</button>}</div></td>
             </tr>); })}
         </tbody></table>}

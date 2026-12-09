@@ -38,7 +38,7 @@ export const remote = {
     };
     if (admin) Object.assign(jobs, {
       payments: sel('payments').then(ok), dues: sel('dues').order('due_date').then(ok), employees: sel('employees').order('created_at').then(ok),
-      hr_adjustments: sel('hr_adjustments').then(ok), suppliers: sel('suppliers').order('name').then(ok), vehicles: sel('vehicles').order('created_at').then(ok), expenses: sel('expenses').order('expense_date', { ascending: false }).limit(3000).then(ok), profiles: sel('profiles').order('created_at').then(ok),
+      hr_adjustments: sel('hr_adjustments').then(ok), expense_payments: sel('expense_payments').then(ok), month_locks: sel('month_locks').then(ok), inventory_counts: sel('inventory_counts').then(ok), suppliers: sel('suppliers').order('name').then(ok), vehicles: sel('vehicles').order('created_at').then(ok), expenses: sel('expenses').order('expense_date', { ascending: false }).limit(3000).then(ok), profiles: sel('profiles').order('created_at').then(ok),
       activity_log: sel('activity_log').order('created_at', { ascending: false }).limit(300).then(ok),
     });
     const keys = Object.keys(jobs); const vals = await Promise.all(Object.values(jobs));
@@ -52,7 +52,7 @@ export const remote = {
     if (id !== undefined && id !== null && id !== '') return ok(await supabase.from(table).update(rest).eq('id', id).select().single());
     return ok(await supabase.from(table).insert(rest).select().single());
   },
-  async deleteRow(table, id) { ok(await supabase.from(table).delete().eq('id', id)); },
+  async deleteRow(table, id) { if (table === 'expenses') return this.deleteExpense(id); ok(await supabase.from(table).delete().eq('id', id)); },
   async saveOrder(order, items) {
     const o = { ...order }; delete o.order_items;
     return ok(await supabase.rpc('save_order', { p_order: o, p_items: items }));
@@ -61,6 +61,12 @@ export const remote = {
   async deleteOrder(id) { ok(await supabase.rpc('delete_order', { p_id: id })); },
   async receiveStock(materialId, qty, note, unitCost) { ok(await supabase.rpc('receive_stock', { p_material: materialId, p_qty: qty, p_note: note || null, p_unit_cost: unitCost || null })); },
   async adjustStock(materialId, delta, note) { ok(await supabase.rpc('adjust_stock', { p_material: materialId, p_delta: delta, p_note: note || null })); },
+  async recordExpense(exp, deposit = 0, method = 'cash') { return ok(await supabase.rpc('record_expense', { p_expense: exp, p_deposit: Number(deposit) || 0, p_method: method })); },
+  async payExpense(id, amount, method = 'cash', note = '', date) { ok(await supabase.rpc('pay_expense', { p_expense: id, p_amount: Number(amount), p_method: method, p_note: note || null, p_date: date || new Date().toISOString().slice(0, 10) })); },
+  async deleteExpense(id) { ok(await supabase.rpc('delete_expense', { p_id: id })); },
+  async lockMonth(m) { ok(await supabase.rpc('lock_month', { p_month: m })); },
+  async unlockMonth(m) { ok(await supabase.rpc('unlock_month', { p_month: m })); },
+  async saveCounts(month, rows) { ok(await supabase.rpc('save_counts', { p_month: month, p_rows: rows })); },
   async createUser({ username, password, full_name, role }) {
     const { data, error } = await tempClient.auth.signUp({ email: email(username), password, options: { data: { username: username.trim().toLowerCase(), full_name } } });
     if (error) throw new Error(error.message);

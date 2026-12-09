@@ -1,6 +1,6 @@
 // وضع التجربة: كل البيانات على المتصفح (localStorage). بيتستخدم لو Supabase مش متظبط.
 import { seedData } from './seed.js';
-import { uid } from './util.js';
+import { uid, iso, matCostPerUnit, getGroups, groupOf, DEFAULT_GROUPS } from './util.js';
 
 const mem = {};
 const ls = {
@@ -11,7 +11,23 @@ const ls = {
 const KEY = 'bfb_demo_v1';
 const SES = 'bfb_demo_session';
 let db = null;
-const load = () => { if (!db) { try { db = JSON.parse(ls.get(KEY)); } catch { /* */ } } if (!db) { db = seedData(); save(); } ['suppliers', 'vehicles', 'expenses'].forEach((k) => { db[k] ||= []; }); return db; };
+const load = () => { if (!db) { try { db = JSON.parse(ls.get(KEY)); } catch { /* */ } } if (!db) { db = seedData(); save(); } migrate(db); return db; };
+const OLD_ITEM = { 'خامات أكل': 'أكل', 'مشروبات': 'مياه', 'تغليف وكراتين': 'كراتين', 'صيانة مركبات': 'صيانة عربية', 'تأمين وترخيص مركبات': 'تأمين وترخيص', 'توصيل ونقل': 'توصيل ونقل', 'تسويق وإعلانات': 'سوشيال ميديا' };
+function migrate(d) {
+  ['suppliers', 'vehicles', 'expenses', 'expense_payments', 'month_locks', 'inventory_counts'].forEach((k) => { d[k] ||= []; });
+  d.materials.forEach((m) => { if (m.avg_cost == null) { m.avg_cost = (Number(m.purchase_price) || 0) / (Number(m.price_per) || 1); m.last_cost = m.avg_cost; } });
+  d.settings.data.expense_groups ||= DEFAULT_GROUPS; d.settings.data.due_alert_days ??= 3;
+  const groups = d.settings.data.expense_groups;
+  d.expenses.forEach((e) => {
+    if (OLD_ITEM[e.category]) e.category = OLD_ITEM[e.category];
+    if (!e.kind) { const g = groupOf(groups, e.category); e.group_name = g?.name; e.kind = g?.kind || 'opex'; e.meta ||= {}; }
+    if (!d.expense_payments.some((p) => p.expense_id === e.id) && e.paid) d.expense_payments.push({ id: uid(), expense_id: e.id, amount: e.amount, method: ['cash', 'transfer', 'cheque', 'card'].includes(e.payment_method) ? e.payment_method : 'other', paid_at: e.paid_at || e.expense_date, note: '' });
+  });
+}
+const monthOf = (d) => String(d).slice(0, 7);
+const assertOpen = (date) => { if (date && load().month_locks.some((l) => l.month === monthOf(date))) throw new Error(`شهر ${monthOf(date)} مقفول — المالك بس يقدر يفتحه`); };
+const freeze = (o) => { const d = load(); (o.order_items || []).forEach((oi) => { oi.cost_snapshot = d.box_items.filter((b) => b.box_id === oi.box_id).reduce((s, b) => { const m = d.materials.find((x) => x.id === b.material_id); return s + (m ? matCostPerUnit(m) * b.qty : 0); }, 0); }); };
+const unfreeze = (o) => (o.order_items || []).forEach((oi) => { oi.cost_snapshot = null; });
 const save = () => ls.set(KEY, JSON.stringify(db));
 const me = () => load().profiles.find((p) => p.id === ls.get(SES));
 const isAdmin = () => ['owner', 'manager'].includes(me()?.role);
@@ -45,40 +61,45 @@ export const local = {
   async load() {
     const d = load(); const admin = isAdmin();
     const out = { settings: d.settings, boxes: d.boxes, box_items: d.box_items, materials: d.materials, orders: d.orders, stock_movements: d.stock_movements.slice(0, 300) };
-    if (admin) Object.assign(out, { payments: d.payments, dues: d.dues, employees: d.employees, hr_adjustments: d.hr_adjustments, suppliers: d.suppliers, vehicles: d.vehicles, expenses: d.expenses, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300) });
+    if (admin) Object.assign(out, { payments: d.payments, dues: d.dues, employees: d.employees, hr_adjustments: d.hr_adjustments, suppliers: d.suppliers, vehicles: d.vehicles, expenses: d.expenses, expense_payments: d.expense_payments, month_locks: d.month_locks, inventory_counts: d.inventory_counts, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300) });
     return JSON.parse(JSON.stringify(out));
   },
   async saveRow(table, row) {
     need(isAdmin()); const d = load(); const t = d[table]; const r = { ...row };
     if (table === 'settings') { d.settings = { id: 1, data: r.data }; save(); return; }
+    if (table === 'expenses') { assertOpen(r.expense_date); const old = t.find((x) => x.id === r.id); if (old) assertOpen(old.expense_date); }
     if (!r.id) r.id = uid();
     let i = t.findIndex((x) => x.id === r.id);
     if (i < 0 && table === 'box_items') i = t.findIndex((x) => x.box_id === r.box_id && x.material_id === r.material_id);
     if (i >= 0) t[i] = { ...t[i], ...r, id: t[i].id }; else t.push(r);
     save(); return r;
   },
-  async deleteRow(table, id) { need(isAdmin()); const d = load(); d[table] = d[table].filter((x) => x.id !== id); save(); },
+  async deleteRow(table, id) { need(isAdmin()); if (table === 'expenses') return this.deleteExpense(id); const d = load(); d[table] = d[table].filter((x) => x.id !== id); save(); },
   async saveOrder(order, items) {
     need(isAdmin()); const d = load(); if (!items.length) throw new Error('الطلب لازم يكون فيه بوكس واحد على الأقل');
     const subtotal = items.reduce((s, i) => s + i.qty * (Number(i.unit_price) || 0), 0); const discount = Number(order.discount) || 0;
     let o = order.id ? d.orders.find((x) => x.id === order.id) : null; const isNew = !o;
+    assertOpen(order.delivery_date); if (o) assertOpen(o.delivery_date);
     if (o && o.stock_consumed) orderStock(o.id, 1);
     if (!o) { o = { id: uid(), order_no: Math.max(1000, ...d.orders.map((x) => x.order_no)) + 1, status: 'new', stock_consumed: false, created_at: new Date().toISOString(), created_by: me()?.id }; d.orders.push(o); }
     Object.assign(o, order, { id: o.id, order_no: o.order_no, status: o.status, stock_consumed: o.stock_consumed, subtotal, discount, total: Math.max(subtotal - discount, 0), updated_at: new Date().toISOString() });
     o.order_items = items.map((i) => ({ id: uid(), box_id: i.box_id, box_name: i.box_name, qty: Number(i.qty), unit_price: Number(i.unit_price) || 0, notes: i.notes || '' }));
     if (o.stock_consumed) orderStock(o.id, -1);
+    if (o.status === 'delivered') freeze(o);
     log(isNew ? 'order_created' : 'order_updated', { order_no: o.order_no }); save(); return o.id;
   },
   async setStatus(id, status) {
     const d = load(); need(me()); const o = d.orders.find((x) => x.id === id);
     if (status === 'cancelled') need(isAdmin());
+    assertOpen(o.delivery_date);
     const needs = ['ready', 'delivered'].includes(status);
     if (needs && !o.stock_consumed) orderStock(id, -1); else if (!needs && o.stock_consumed) orderStock(id, 1);
     o.status = status; o.stock_consumed = needs; o.updated_at = new Date().toISOString();
+    if (status === 'delivered') freeze(o); else unfreeze(o);
     log('order_status', { order_no: o.order_no, status }); save();
   },
   async deleteOrder(id) {
-    need(isAdmin()); const d = load(); const o = d.orders.find((x) => x.id === id); if (o.stock_consumed) orderStock(id, 1);
+    need(isAdmin()); const d = load(); const o = d.orders.find((x) => x.id === id); assertOpen(o.delivery_date); if (o.stock_consumed) orderStock(id, 1);
     d.orders = d.orders.filter((x) => x.id !== id); d.payments = d.payments.filter((p) => p.order_id !== id); d.dues = d.dues.filter((p) => p.order_id !== id);
     log('order_deleted', { order_no: o.order_no }); save();
   },
@@ -92,6 +113,43 @@ export const local = {
     need(isAdmin()); const d = load(); const m = d.materials.find((x) => x.id === materialId); m.stock = Math.round((m.stock + delta) * 100) / 100;
     d.stock_movements.unshift({ id: uid(), material_id: materialId, delta, kind: 'adjust', note, created_by_name: me()?.full_name, created_at: new Date().toISOString() });
     log('stock_adjusted', { material: m.name, delta }); save();
+  },
+  async recordExpense(exp, deposit = 0, method = 'cash') {
+    need(isAdmin()); const d = load(); const amt = Number(exp.amount); if (!(amt > 0)) throw new Error('اكتب المبلغ');
+    const date = exp.expense_date || iso(); assertOpen(date);
+    const credit = exp.payment_method === 'credit';
+    const e = { ...exp, id: uid(), expense_date: date, amount: amt, kind: exp.kind || 'opex', meta: exp.meta || {}, created_at: new Date().toISOString() };
+    d.expenses.push(e);
+    const pay = credit ? Math.min(Math.max(Number(deposit) || 0, 0), amt) : amt;
+    if (pay > 0) d.expense_payments.push({ id: uid(), expense_id: e.id, amount: pay, method: credit ? method : exp.payment_method, paid_at: date, note: '' });
+    const qty = Number(e.qty);
+    if (e.material_id && qty > 0) {
+      const m = d.materials.find((x) => x.id === e.material_id); const unit = amt / qty;
+      m.avg_cost = m.stock > 0 && m.avg_cost > 0 ? (m.stock * m.avg_cost + qty * unit) / (m.stock + qty) : unit; m.last_cost = unit;
+      m.stock = Math.round((m.stock + qty) * 100) / 100;
+      d.stock_movements.unshift({ id: uid(), material_id: m.id, delta: qty, kind: 'receive', unit_cost: unit, note: 'مشتريات (مصروف)', created_by_name: me()?.full_name, created_at: new Date().toISOString() });
+    }
+    log('expense_recorded', { amount: amt, category: exp.category }); save(); return e.id;
+  },
+  async payExpense(id, amount, method = 'cash', note = '', date) {
+    need(isAdmin()); const d = load(); const e = d.expenses.find((x) => x.id === id); if (!e) throw new Error('المصروف غير موجود');
+    const paid = d.expense_payments.filter((p) => p.expense_id === id).reduce((s, p) => s + Number(p.amount), 0);
+    const amt = Number(amount); if (!(amt > 0)) throw new Error('اكتب المبلغ');
+    if (amt > Number(e.amount) - paid + 0.005) throw new Error(`المبلغ أكبر من المتبقي (${Math.round((e.amount - paid) * 100) / 100})`);
+    d.expense_payments.push({ id: uid(), expense_id: id, amount: amt, method, paid_at: date || iso(), note }); log('expense_paid', { amount: amt }); save();
+  },
+  async deleteExpense(id) {
+    need(isAdmin()); const d = load(); const e = d.expenses.find((x) => x.id === id); if (!e) return; assertOpen(e.expense_date);
+    if (e.material_id && Number(e.qty) > 0) { const m = d.materials.find((x) => x.id === e.material_id); if (m) { m.stock = Math.round((m.stock - e.qty) * 100) / 100; d.stock_movements.unshift({ id: uid(), material_id: m.id, delta: -e.qty, kind: 'adjust', note: 'إلغاء مشتريات (مسح مصروف)', created_by_name: me()?.full_name, created_at: new Date().toISOString() }); } }
+    d.expenses = d.expenses.filter((x) => x.id !== id); d.expense_payments = d.expense_payments.filter((p) => p.expense_id !== id); log('expense_deleted', { amount: e.amount }); save();
+  },
+  async lockMonth(m) { need(isAdmin()); const d = load(); if (!d.month_locks.some((l) => l.month === m)) d.month_locks.push({ month: m, locked_by: me()?.id, locked_at: new Date().toISOString() }); log('month_locked', { month: m }); save(); },
+  async unlockMonth(m) { need(me()?.role === 'owner'); const d = load(); d.month_locks = d.month_locks.filter((l) => l.month !== m); log('month_unlocked', { month: m }); save(); },
+  async saveCounts(month, rows) {
+    need(isAdmin()); const d = load(); assertOpen(month + '-01');
+    rows.forEach((r) => { const m = d.materials.find((x) => x.id === r.material_id); if (!m) return; const row = { month, material_id: r.material_id, qty: Number(r.qty), value: Math.round(Number(r.qty) * matCostPerUnit(m) * 100) / 100, created_at: new Date().toISOString() };
+      const i = d.inventory_counts.findIndex((c) => c.month === month && c.material_id === r.material_id); if (i >= 0) d.inventory_counts[i] = { ...d.inventory_counts[i], ...row }; else d.inventory_counts.push({ id: uid(), ...row }); });
+    log('counts_saved', { month }); save();
   },
   async createUser({ username, password, full_name, role }) {
     need(isAdmin()); const d = load(); username = username.trim().toLowerCase();

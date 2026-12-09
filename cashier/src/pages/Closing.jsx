@@ -1,153 +1,177 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
-import { CAPITAL_CATS, EXPENSE_CATS, addDays, boxCount, dateShort, iso, matCostPerUnit, money } from '../lib/util.js';
+import { api } from '../lib/api.js';
+import { COMM_ITEM, HR_ITEM, addDays, addMonths, boxCount, dateShort, getGroups, iso, matCostPerUnit, money } from '../lib/util.js';
 import { exportPdf, exportXlsx } from '../lib/exporter.js';
+import { Badge } from '../ui.jsx';
 
-const Check = ({ on, set, label, right, sub }) => (
-  <label className="chk"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><span>{label}{sub && <small className="muted"> {sub}</small>}</span><b className="num">{right}</b></label>
+const Check = ({ on, set, label, right, sub, disabled }) => (
+  <label className="chk" style={disabled ? { opacity: .5 } : null}><input type="checkbox" disabled={disabled} checked={on} onChange={(e) => set(e.target.checked)} /><span>{label}{sub && <small className="muted"> {sub}</small>}</span><b className="num">{right}</b></label>
 );
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 export default function Closing() {
-  const { data, settings } = useApp();
-  const today = iso();
+  const { data, settings, user, act } = useApp();
+  const today = iso(); const groups = getGroups(settings);
   const [scope, setScope] = useState('month');
-  const [month, setMonth] = useState(today.slice(0, 7));
+  const [month, setMonth] = useState(addMonths(today.slice(0, 7), 0));
   const [from, setFrom] = useState(today.slice(0, 8) + '01'); const [to, setTo] = useState(today);
   const [picked, setPicked] = useState([]);
-  const [deliveredOnly, setDeliveredOnly] = useState(false);
-  const [useExp, setUseExp] = useState(true); const [unpaid, setUnpaid] = useState(true);
-  const [offCats, setOffCats] = useState(CAPITAL_CATS); const [offSup, setOffSup] = useState([]); const [offVeh, setOffVeh] = useState([]);
-  const [recipe, setRecipe] = useState(false); const [pack, setPack] = useState(true);
-  const [salaries, setSalaries] = useState(false); const [comm, setComm] = useState(false);
+  const [offCats, setOffCats] = useState([]); const [offSup, setOffSup] = useState([]); const [offVeh, setOffVeh] = useState([]);
+  const [salaries, setSalaries] = useState(true); const [comm, setComm] = useState(true);
+  const [capOn, setCapOn] = useState([]); const [openZero, setOpenZero] = useState(false);
   const toggle = (arr, set, v) => set(arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
-  const orderScope = scope === 'orders';
+  const orderScope = scope === 'orders'; const monthScope = scope === 'month';
+  const inPeriod = (d) => scope === 'all' || (monthScope ? d.slice(0, 7) === month : d >= from && d <= to);
+  const periodLabel = monthScope ? month : scope === 'range' ? `${from} → ${to}` : scope === 'all' ? 'كل الفترة' : `${picked.length} أوردر محدد`;
+  const locked = monthScope && data.month_locks.some((l) => l.month === month);
 
-  const inPeriod = (d) => scope === 'all' || (scope === 'month' ? d.slice(0, 7) === month : d >= from && d <= to);
-  const periodLabel = scope === 'month' ? month : scope === 'range' ? `${from} → ${to}` : scope === 'all' ? 'كل الفترة' : `${picked.length} أوردر محدد`;
+  // ---------- الإيراد ----------
+  const orders = useMemo(() => data.orders.filter((o) => o.status === 'delivered' && (orderScope ? picked.includes(o.id) : inPeriod(o.delivery_date))).sort((a, b) => a.delivery_date.localeCompare(b.delivery_date)), [data, scope, month, from, to, picked]);
+  const S = useMemo(() => ({ gross: orders.reduce((s, o) => s + Number(o.subtotal), 0), disc: orders.reduce((s, o) => s + Number(o.discount), 0), revenue: orders.reduce((s, o) => s + Number(o.total), 0), boxes: orders.reduce((s, o) => s + boxCount(o), 0) }), [orders]);
 
-  const orders = useMemo(() => data.orders.filter((o) => o.status !== 'cancelled' && (!deliveredOnly || o.status === 'delivered') && (orderScope ? picked.includes(o.id) : inPeriod(o.delivery_date))).sort((a, b) => a.delivery_date.localeCompare(b.delivery_date)), [data, scope, month, from, to, picked, deliveredOnly]);
-  const R = useMemo(() => {
-    const gross = orders.reduce((s, o) => s + Number(o.subtotal), 0); const disc = orders.reduce((s, o) => s + Number(o.discount), 0); const sales = orders.reduce((s, o) => s + Number(o.total), 0);
-    const boxes = orders.reduce((s, o) => s + boxCount(o), 0);
-    return { gross, disc, sales, boxes };
-  }, [orders]);
+  // ---------- استهلاك الوصفات (بتكلفة متجمّدة وقت التسليم) ----------
+  const consumption = useMemo(() => {
+    let t = 0, live = 0;
+    const liveCost = (boxId) => data.box_items.filter((b) => b.box_id === boxId).reduce((s, b) => { const m = data.materials.find((x) => x.id === b.material_id); return s + (m ? matCostPerUnit(m) * b.qty : 0); }, 0);
+    orders.forEach((o) => (o.order_items || []).forEach((i) => { if (i.cost_snapshot != null) t += Number(i.cost_snapshot) * i.qty; else { t += liveCost(i.box_id) * i.qty; live += i.qty; } }));
+    return { total: t, liveBoxes: live };
+  }, [orders, data]);
 
-  // مصاريف مسجّلة داخل النطاق (قبل اختيار البنود)
-  const expInScope = useMemo(() => data.expenses.filter((x) => (orderScope ? picked.includes(x.order_id) : inPeriod(x.expense_date)) && (unpaid || x.paid)), [data, scope, month, from, to, picked, unpaid]);
+  // ---------- COGS بالجرد (للشهر بس) ----------
+  const cnt = (m) => data.inventory_counts.filter((c) => c.month === m);
+  const prevM = addMonths(month, -1);
+  const hasClose = monthScope && cnt(month).length > 0; const hasOpen = monthScope && cnt(prevM).length > 0;
+  const opening = hasOpen ? cnt(prevM).reduce((s, c) => s + Number(c.value), 0) : 0; const closing = cnt(month).reduce((s, c) => s + Number(c.value), 0);
+  const goodsList = data.expenses.filter((x) => x.kind === 'goods' && (orderScope ? picked.includes(x.order_id) : inPeriod(x.expense_date)));
+  const purchases = goodsList.reduce((s, x) => s + Number(x.amount), 0);
+  const countMode = monthScope && hasClose && (hasOpen || openZero);
+  const cogsCount = opening + purchases - closing;
+  const cogs = countMode ? cogsCount : consumption.total;
+  const shrink = countMode ? cogsCount - consumption.total : 0;
+  const gross = S.revenue - cogs;
+
+  // ---------- مصاريف التشغيل ----------
+  const scoped = data.expenses.filter((x) => (x.kind === 'opex' || x.kind === 'capital') && (orderScope ? picked.includes(x.order_id) : inPeriod(x.expense_date)));
   const supOk = (x) => !offSup.includes(x.supplier_id || '_none'); const vehOk = (x) => !offVeh.includes(x.vehicle_id || '_none');
-  const expPool = expInScope.filter((x) => supOk(x) && vehOk(x));
+  const dupSkip = (x) => (salaries && !orderScope && x.category === HR_ITEM) || (comm && !orderScope && x.category === COMM_ITEM);
+  const opexPool = scoped.filter((x) => x.kind === 'opex' && supOk(x) && vehOk(x));
   const byCat = (list) => { const m = {}; list.forEach((x) => { m[x.category] = (m[x.category] || 0) + Number(x.amount); }); return m; };
-  const catTotals = byCat(expPool); const allCats = [...new Set([...(settings.expense_categories || EXPENSE_CATS), ...Object.keys(catTotals)])];
-  const chosenExp = useExp ? expPool.filter((x) => !offCats.includes(x.category)) : [];
-  const expTotal = chosenExp.reduce((s, x) => s + Number(x.amount), 0);
+  const catTotals = byCat(opexPool);
+  const opexItems = [...new Set([...groups.filter((g) => g.kind === 'opex').flatMap((g) => g.items), ...Object.keys(catTotals)])];
+  const chosen = opexPool.filter((x) => !offCats.includes(x.category) && !dupSkip(x));
+  const capPool = scoped.filter((x) => x.kind === 'capital'); const capTotals = byCat(capPool);
+  const capChosen = capPool.filter((x) => capOn.includes(x.category));
 
-  // تكلفة الخامات حسب الوصفات
-  const recipeCost = useMemo(() => {
-    if (!recipe) return 0; let t = 0;
-    orders.forEach((o) => (o.order_items || []).forEach((oi) => data.box_items.filter((b) => b.box_id === oi.box_id).forEach((b) => { const m = data.materials.find((x) => x.id === b.material_id); if (m && (pack || m.category === 'food')) t += matCostPerUnit(m) * b.qty * oi.qty; })));
-    return t;
-  }, [recipe, pack, orders, data]);
-
-  // مرتبات (HR) للشهور اللي في النطاق
   const salaryCost = useMemo(() => {
-    if (!salaries || orderScope) return 0;
-    const months = new Set();
-    if (scope === 'month') months.add(month);
-    else if (scope === 'range') { for (let d = from.slice(0, 7) + '-01'; d <= to; d = addDays(d.slice(0, 7) + '-28', 4).slice(0, 7) + '-01') months.add(d.slice(0, 7)); }
-    else data.orders.forEach((o) => months.add(o.delivery_date.slice(0, 7)));
-    let t = 0;
-    months.forEach((m) => data.employees.filter((e) => e.active && (!e.start_date || e.start_date.slice(0, 7) <= m)).forEach((e) => { t += Number(e.monthly_salary) + data.hr_adjustments.filter((a) => a.employee_id === e.id && a.month.slice(0, 7) === m).reduce((s, a) => s + (a.kind === 'bonus' ? 1 : -1) * Number(a.amount), 0); }));
+    if (!salaries || orderScope) return 0; const months = new Set();
+    if (monthScope) months.add(month); else if (scope === 'range') { for (let d = from.slice(0, 7) + '-01'; d <= to; d = addDays(d.slice(0, 7) + '-28', 4).slice(0, 7) + '-01') months.add(d.slice(0, 7)); } else data.orders.forEach((o) => months.add(o.delivery_date.slice(0, 7)));
+    let t = 0; months.forEach((m) => data.employees.filter((e) => e.active && (!e.start_date || e.start_date.slice(0, 7) <= m)).forEach((e) => { t += Number(e.monthly_salary) + data.hr_adjustments.filter((a) => a.employee_id === e.id && a.month.slice(0, 7) === m).reduce((s, a) => s + (a.kind === 'bonus' ? 1 : -1) * Number(a.amount), 0); }));
     return t;
   }, [salaries, scope, month, from, to, data]);
-
-  // عمولة
   const commCost = useMemo(() => {
-    if (!comm || orderScope) return 0;
-    const p = settings.commission_person; const thr = Number(settings.commission_threshold) || 0; const per = Number(settings.commission_per_box) || 0;
-    const mine = data.orders.filter((o) => o.status !== 'cancelled' && o.attributed_to === p);
-    const start = scope === 'all' ? '0000' : scope === 'month' ? month + '-01' : from; const end = scope === 'all' ? '9999' : scope === 'month' ? month + '-31' : to;
-    const before = mine.filter((o) => o.delivery_date < start).reduce((s, o) => s + boxCount(o), 0);
-    const through = mine.filter((o) => o.delivery_date <= end).reduce((s, o) => s + boxCount(o), 0);
+    if (!comm || orderScope) return 0; const p = settings.commission_person; const thr = Number(settings.commission_threshold) || 0; const per = Number(settings.commission_per_box) || 0;
+    const mine = data.orders.filter((o) => o.status === 'delivered' && o.attributed_to === p);
+    const start = scope === 'all' ? '0000' : monthScope ? month + '-01' : from; const end = scope === 'all' ? '9999' : monthScope ? month + '-31' : to;
+    const before = mine.filter((o) => o.delivery_date < start).reduce((s, o) => s + boxCount(o), 0); const through = mine.filter((o) => o.delivery_date <= end).reduce((s, o) => s + boxCount(o), 0);
     return Math.max(through - Math.max(thr, before), 0) * per;
   }, [comm, scope, month, from, to, data, settings]);
 
-  const totalCost = expTotal + recipeCost + salaryCost + commCost;
-  const net = R.sales - totalCost; const win = net >= 0;
-  const lines = [
-    ...Object.entries(byCat(chosenExp)).map(([k, v]) => [k, v]),
-    ...(recipe ? [[pack ? 'تكلفة خامات البوكسات المباعة (أكل + تغليف)' : 'تكلفة أكل البوكسات المباعة', recipeCost]] : []),
-    ...(salaries && !orderScope ? [['مرتبات الموظفين', salaryCost]] : []),
-    ...(comm && !orderScope ? [[`عمولة ${settings.commission_person || ''}`, commCost]] : []),
-  ].filter(([, v]) => v > 0);
+  const opexLines = [...Object.entries(byCat(chosen)), ...(salaryCost > 0 ? [['مرتبات الموظفين (الموارد البشرية)', salaryCost]] : []), ...(commCost > 0 ? [[`عمولة ${settings.commission_person || ''}`, commCost]] : [])].filter(([, v]) => v > 0);
+  const opex = opexLines.reduce((s, [, v]) => s + v, 0); const capital = capChosen.reduce((s, x) => s + Number(x.amount), 0);
+  const net = gross - opex - capital; const win = net >= 0;
 
-  const summaryRows = [['البند', 'المبلغ (درهم)'], ['إجمالي المبيعات (قبل الخصم)', R.gross], ['الخصومات', -R.disc], ['صافي المبيعات (بدون أي تكلفة)', R.sales], ...lines.map(([k, v]) => [k.startsWith('تكلفة') ? k : 'تكلفة: ' + k, -Math.round(v * 100) / 100]), ['إجمالي التكلفة المختارة', -Math.round(totalCost * 100) / 100], ['الصافي بعد التكلفة', Math.round(net * 100) / 100], ['عدد البوكسات', R.boxes], ['ربح البوكس الواحد', R.boxes ? Math.round((net / R.boxes) * 100) / 100 : 0]];
+  // ---------- تصدير ----------
+  const summary = [['البند', 'المبلغ (درهم)'],
+    ['إجمالي المبيعات المسلّمة (قبل الخصم)', r2(S.gross)], ['الخصومات', -r2(S.disc)], ['الإيراد (بعد الخصم)', r2(S.revenue)],
+    ...(countMode ? [['مخزون أول الشهر (جرد)', r2(opening)], ['+ مشتريات الشهر (بضاعة)', r2(purchases)], ['− مخزون آخر الشهر (جرد)', -r2(closing)], ['تكلفة البضاعة المباعة COGS (بالجرد)', -r2(cogs)], ['استهلاك الوصفات (للمقارنة)', r2(consumption.total)], ['هالك / فرق جرد', r2(shrink)]] : [['تكلفة البضاعة المباعة (بالاستهلاك — تقديري)', -r2(cogs)]]),
+    ['مجمل الربح', r2(gross)], ...opexLines.map(([k, v]) => ['مصروف: ' + k, -r2(v)]), ['إجمالي مصاريف التشغيل', -r2(opex)], ...(capital ? [['أصول مختارة (شراء)', -r2(capital)]] : []), ['صافي الربح', r2(net)], ['عدد البوكسات', S.boxes], ['ربح البوكس الواحد', S.boxes ? r2(net / S.boxes) : 0]];
+  const keyRows = summary.map((r, i) => (['الإيراد (بعد الخصم)', 'مجمل الربح', 'إجمالي مصاريف التشغيل', 'صافي الربح'].includes(r[0]) ? i : -1)).filter((i) => i > 0);
   const ordRows = [['#', 'التسليم', 'العميل', 'بوكسات', 'قبل الخصم', 'خصم', 'الصافي', 'باسم'], ...orders.map((o) => [o.order_no, o.delivery_date, o.company || o.customer_name, boxCount(o), Number(o.subtotal), Number(o.discount), Number(o.total), o.attributed_to || ''])];
-  const expRows = [['التاريخ', 'البند', 'الوصف', 'المورد', 'المبلغ'], ...chosenExp.map((x) => [x.expense_date, x.category, x.description || '', data.suppliers.find((s) => s.id === x.supplier_id)?.name || '', Number(x.amount)])];
-  const doXlsx = () => exportXlsx(`إقفال-${periodLabel.replace(/[ →]/g, '')}`, [{ name: 'الملخص', rows: summaryRows, widths: [44, 18], boldRows: [3, 6 + lines.length, 7 + lines.length] }, { name: 'الأوردرات', rows: ordRows, widths: [8, 12, 28, 10, 12, 10, 12, 16] }, { name: 'المصاريف', rows: expRows, widths: [12, 18, 28, 22, 12] }]);
-  const doPdf = () => exportPdf('إقفال الربح والخسارة', periodLabel, [
-    { summary: [['صافي المبيعات', money(R.sales)], ['إجمالي التكلفة المختارة', money(totalCost)], [win ? 'الصافي (ربح)' : 'الصافي (خسارة)', money(net), win ? 'good' : 'bad']] },
-    { title: 'الملخص', rows: summaryRows, boldRows: [3, 6 + lines.length, 7 + lines.length] },
-    { title: 'الأوردرات', rows: ordRows }, ...(chosenExp.length ? [{ title: 'المصاريف المحسوبة', rows: expRows }] : []),
-  ]);
+  const expRows = (list) => [['التاريخ', 'البند', 'البيان', 'المورد', 'المبلغ'], ...list.map((x) => [x.expense_date, x.category, x.description || '', data.suppliers.find((s) => s.id === x.supplier_id)?.name || '', Number(x.amount)])];
+  const doXlsx = () => exportXlsx(`إقفال-${periodLabel.replace(/[ →]/g, '')}`, [{ name: 'الملخص', rows: summary, widths: [46, 18], boldRows: keyRows }, { name: 'الأوردرات', rows: ordRows, widths: [8, 12, 28, 10, 12, 10, 12, 16] }, { name: 'مشتريات البضاعة', rows: expRows(goodsList), widths: [12, 16, 28, 22, 12] }, { name: 'المصاريف', rows: expRows([...chosen, ...capChosen]), widths: [12, 16, 28, 22, 12] }]);
+  const doPdf = () => exportPdf('إقفال الربح والخسارة', periodLabel + (countMode ? ' · COGS بالجرد' : ' · تقديري بالاستهلاك'), [
+    { summary: [['الإيراد', money(S.revenue)], ['مجمل الربح', money(gross)], [win ? 'صافي الربح' : 'صافي الخسارة', money(net), win ? 'good' : 'bad']] },
+    { title: 'قائمة الدخل', rows: summary, boldRows: keyRows }, { title: 'الأوردرات المسلّمة', rows: ordRows }, ...(goodsList.length ? [{ title: 'مشتريات البضاعة', rows: expRows(goodsList) }] : []), ...(chosen.length ? [{ title: 'مصاريف التشغيل المحسوبة', rows: expRows(chosen) }] : [])]);
 
-  const setAll = (arr, set, items, on) => set(on ? arr.filter((x) => !items.includes(x)) : [...new Set([...arr, ...items])]);
+  const lockNow = async () => {
+    const warn = !countMode ? '\n\n⚠ مفيش جرد كامل (أول وآخر الشهر) — الإقفال تقديري.' : '';
+    if (confirm(`تقفل شهر ${month}؟ مش هيتعدّل أي أوردر أو مصروف أو جرد فيه، والمالك بس يقدر يفتحه.${warn}`)) await act(() => api.lockMonth(month), `اتقفل شهر ${month} 🔒`);
+  };
+
   return (
     <>
-      <div className="top"><h1>الإقفال — ربح ولا خسارة؟</h1><span className="sp" /><button className="btn" onClick={doXlsx}>Excel ⬇</button><button className="btn" onClick={doPdf}>PDF ⬇</button></div>
+      <div className="top"><h1>الإقفال — ربح ولا خسارة؟</h1>{locked && <Badge kind="bad">🔒 مقفول</Badge>}<span className="sp" /><button className="btn" onClick={doXlsx}>Excel ⬇</button><button className="btn" onClick={doPdf}>PDF ⬇</button></div>
       <div className="split">
         <div>
           <div className="card"><h3>١) النطاق</h3>
             <div className="tabs">{[['month', 'شهر'], ['range', 'بين تاريخين'], ['all', 'كل الفترة'], ['orders', 'أوردرات محددة']].map(([k, l]) => <button key={k} className={'tab' + (scope === k ? ' on' : '')} onClick={() => setScope(k)}>{l}</button>)}</div>
-            {scope === 'month' && <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ width: 180 }} />}
+            {monthScope && <div className="row"><input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ width: 180 }} />
+              {!locked ? <button className="btn" onClick={lockNow}>🔒 اقفل الشهر</button> : user.role === 'owner' ? <button className="btn" onClick={() => confirm(`تفتح شهر ${month}؟`) && act(() => api.unlockMonth(month), 'اتفتح الشهر')}>🔓 افتح الشهر (مالك)</button> : <span className="muted small">المالك بس يقدر يفتحه</span>}</div>}
             {scope === 'range' && <div className="row"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ width: 170 }} /><span>→</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ width: 170 }} /></div>}
-            {orderScope && <div className="pick">{data.orders.filter((o) => o.status !== 'cancelled').sort((a, b) => b.delivery_date.localeCompare(a.delivery_date)).map((o) => <Check key={o.id} on={picked.includes(o.id)} set={() => toggle(picked, setPicked, o.id)} label={`#${o.order_no} — ${o.company || o.customer_name}`} sub={dateShort(o.delivery_date)} right={money(o.total)} />)}</div>}
-            <div style={{ marginTop: 10 }}><Check on={deliveredOnly} set={setDeliveredOnly} label="احسب الأوردرات اللي اتسلّمت بس" right="" /></div>
+            {orderScope && <div className="pick">{data.orders.filter((o) => o.status === 'delivered').sort((a, b) => b.delivery_date.localeCompare(a.delivery_date)).map((o) => <Check key={o.id} on={picked.includes(o.id)} set={() => toggle(picked, setPicked, o.id)} label={`#${o.order_no} — ${o.company || o.customer_name}`} sub={dateShort(o.delivery_date)} right={money(o.total)} />)}</div>}
+            <p className="muted small" style={{ marginTop: 8 }}>الإيراد = الأوردرات اللي اتسلّمت بس، بعد الخصم.</p>
           </div>
 
-          <div className="card"><h3>٢) المصاريف المسجّلة</h3>
-            <Check on={useExp} set={setUseExp} label="احسب المصاريف المسجّلة" right={money(expTotal)} />
-            {useExp && <div className="sub">
-              <Check on={unpaid} set={setUnpaid} label="شامل الآجل (اللي لسه ما اتدفعش)" right="" />
-              <div className="row small" style={{ margin: '10px 0 4px' }}><b>البنود</b><a href="#" onClick={(e) => { e.preventDefault(); setOffCats([]); }}>الكل</a><a href="#" onClick={(e) => { e.preventDefault(); setOffCats(allCats); }}>ولا واحد</a></div>
-              {allCats.map((c) => <Check key={c} on={!offCats.includes(c)} set={() => toggle(offCats, setOffCats, c)} label={c} sub={CAPITAL_CATS.includes(c) ? '(أصل — مش مصروف تشغيل)' : ''} right={money(catTotals[c] || 0)} />)}
-              {data.suppliers.length > 0 && <><div className="row small" style={{ margin: '12px 0 4px' }}><b>الموردين</b></div>
-                {[...data.suppliers.map((s) => [s.id, s.name]), ['_none', 'بدون مورد']].map(([id, n]) => <Check key={id} on={!offSup.includes(id)} set={() => toggle(offSup, setOffSup, id)} label={n} right={money(expInScope.filter((x) => (x.supplier_id || '_none') === id && vehOk(x)).reduce((s, x) => s + Number(x.amount), 0))} />)}</>}
-              {data.vehicles.length > 0 && <><div className="row small" style={{ margin: '12px 0 4px' }}><b>المركبات</b></div>
-                {[...data.vehicles.map((v) => [v.id, v.name]), ['_none', 'مصاريف مش لمركبة']].map(([id, n]) => <Check key={id} on={!offVeh.includes(id)} set={() => toggle(offVeh, setOffVeh, id)} label={n} right={money(expInScope.filter((x) => (x.vehicle_id || '_none') === id && supOk(x)).reduce((s, x) => s + Number(x.amount), 0))} />)}</>}
-            </div>}
-            {orderScope && <p className="muted small" style={{ marginTop: 8 }}>في وضع "أوردرات محددة" بتتحسب بس المصاريف المربوطة بالأوردرات دي.</p>}
+          <div className="card"><h3>٢) تكلفة البضاعة (COGS)</h3>
+            {monthScope ? <>
+              <table><tbody>
+                <tr><td>مخزون أول الشهر <span className="muted small">(جرد {prevM})</span></td><td className="num">{hasOpen ? money(opening) : <Badge kind="warn">مفيش جرد</Badge>}</td></tr>
+                <tr><td>+ مشتريات الشهر <span className="muted small">({goodsList.length} فاتورة)</span></td><td className="num">{money(purchases)}</td></tr>
+                <tr><td>− مخزون آخر الشهر <span className="muted small">(جرد {month})</span></td><td className="num">{hasClose ? money(closing) : <Badge kind="warn">مفيش جرد</Badge>}</td></tr>
+                <tr className="hl"><td><b>COGS بالجرد</b></td><td className="num b">{countMode ? money(cogsCount) : '—'}</td></tr>
+                <tr><td>استهلاك الوصفات <span className="muted small">(بوكسات اتسلّمت × تكلفة متجمّدة)</span></td><td className="num">{money(consumption.total)}</td></tr>
+                {countMode && <tr className="hl"><td><b>هالك / فرق جرد</b></td><td className={'num b ' + (shrink > 0 ? 'bad-t' : 'ok-t')}>{money(shrink)}</td></tr>}
+              </tbody></table>
+              {!hasClose && <div className="banner warn" style={{ marginTop: 10 }}>⚠️ <span>مفيش جرد لآخر الشهر — الإقفال دلوقتي <b>تقديري</b> (COGS = استهلاك الوصفات). سجّل الجرد من صفحة "جرد آخر الشهر".</span></div>}
+              {hasClose && !hasOpen && <div className="banner warn" style={{ marginTop: 10, display: 'block' }}>⚠️ مفيش جرد لـ{prevM} فمش هنعرف مخزون أول الشهر. سجّله، أو لو ده أول شهر فعّل:<Check on={openZero} set={setOpenZero} label="اعتبر مخزون أول الشهر = صفر" right="" /></div>}
+            </> : <p className="muted small">COGS بيتحسب بالجرد في وضع "شهر" بس. هنا التكلفة تقديرية = استهلاك الوصفات للأوردرات المسلّمة: <b>{money(consumption.total)}</b></p>}
+            {consumption.liveBoxes > 0 && <p className="muted small" style={{ marginTop: 6 }}>{consumption.liveBoxes} بوكس قديم ملهوش تكلفة متجمّدة اتحسب بالتكلفة الحالية.</p>}
           </div>
 
-          <div className="card"><h3>٣) تكاليف محسوبة تلقائيًا</h3>
-            <Check on={recipe} set={setRecipe} label="تكلفة خامات البوكسات المباعة (من الوصفات)" right={money(recipe ? recipeCost : 0)} />
-            {recipe && <div className="sub"><Check on={pack} set={setPack} label="شامل التغليف" right="" /><p className="muted small">⚠ لو بتسجّل مشتريات الأكل في المصاريف فوق، ما تفعّلش الاتنين مع بعض عشان ما تتحسبش مرتين.</p></div>}
+          <div className="card"><h3>٣) مصاريف التشغيل</h3>
+            <div className="row small" style={{ margin: '0 0 4px' }}><b>البنود</b><a href="#" onClick={(e) => { e.preventDefault(); setOffCats([]); }}>الكل</a><a href="#" onClick={(e) => { e.preventDefault(); setOffCats(opexItems); }}>ولا واحد</a></div>
+            {opexItems.map((c) => { const dup = !orderScope && ((salaries && c === HR_ITEM) || (comm && c === COMM_ITEM)); return <Check key={c} on={!offCats.includes(c) && !dup} disabled={dup} set={() => toggle(offCats, setOffCats, c)} label={c} sub={dup ? '(محسوبة تحت من مصدرها)' : ''} right={money(catTotals[c] || 0)} />; })}
+            {data.suppliers.length > 0 && <><div className="row small" style={{ margin: '12px 0 4px' }}><b>الموردين</b></div>
+              {[...data.suppliers.map((s) => [s.id, s.name]), ['_none', 'بدون مورد']].map(([id, n]) => <Check key={id} on={!offSup.includes(id)} set={() => toggle(offSup, setOffSup, id)} label={n} right={money(scoped.filter((x) => x.kind === 'opex' && (x.supplier_id || '_none') === id && vehOk(x)).reduce((s, x) => s + Number(x.amount), 0))} />)}</>}
+            {data.vehicles.length > 0 && <><div className="row small" style={{ margin: '12px 0 4px' }}><b>المركبات</b></div>
+              {[...data.vehicles.map((v) => [v.id, v.name]), ['_none', 'مصاريف مش لمركبة']].map(([id, n]) => <Check key={id} on={!offVeh.includes(id)} set={() => toggle(offVeh, setOffVeh, id)} label={n} right={money(scoped.filter((x) => x.kind === 'opex' && (x.vehicle_id || '_none') === id && supOk(x)).reduce((s, x) => s + Number(x.amount), 0))} />)}</>}
+            <div className="row small" style={{ margin: '12px 0 4px' }}><b>من مصادر تانية</b></div>
             <Check on={salaries} set={setSalaries} label="مرتبات الموظفين (من الموارد البشرية)" right={orderScope ? '—' : money(salaryCost)} />
             <Check on={comm} set={setComm} label={`عمولة ${settings.commission_person || ''}`} right={orderScope ? '—' : money(commCost)} />
-            {orderScope && <p className="muted small">المرتبات والعمولة مش متاحة في وضع "أوردرات محددة".</p>}
+            {orderScope && <p className="muted small">المرتبات والعمولة مش متاحة في وضع "أوردرات محددة"، والمصاريف هنا هي المربوطة بالأوردرات دي بس.</p>}
+            <p className="muted small" style={{ marginTop: 6 }}>المصاريف بتتحسب بتاريخ المصروف حتى لو لسه آجل.</p>
           </div>
+
+          {Object.keys(capTotals).length > 0 && <div className="card"><h3>٤) أصول (اختياري)</h3>
+            <p className="muted small" style={{ marginBottom: 6 }}>شراء مركبات ومعدات مش مصروف تشغيل — علّم اللي عايز يدخل في الربح.</p>
+            {Object.entries(capTotals).map(([c, v]) => <Check key={c} on={capOn.includes(c)} set={() => toggle(capOn, setCapOn, c)} label={c} right={money(v)} />)}</div>}
         </div>
 
         <div className="result">
           <div className={'card verdict ' + (win ? 'win' : 'lose')}>
-            <small>{periodLabel} · {orders.length} أوردر · {R.boxes} بوكس</small>
+            <small>{periodLabel} · {orders.length} أوردر مسلّم · {S.boxes} بوكس</small>
             <div className="big">{win ? '✅ رابح' : '⚠️ خسران'}</div>
             <div className="amt">{money(net)} <small>درهم</small></div>
-            <small>الصافي بعد التكلفة المختارة</small>
+            <small>صافي الربح {countMode ? '(COGS بالجرد)' : '(تقديري بالاستهلاك)'}</small>
           </div>
           <div className="card">
             <table><tbody>
-              <tr><td>إجمالي المبيعات (قبل الخصم)</td><td className="num">{money(R.gross)}</td></tr>
-              <tr><td>الخصومات</td><td className="num bad-t">−{money(R.disc)}</td></tr>
-              <tr className="hl"><td><b>صافي المبيعات — من غير أي تكلفة</b></td><td className="num b">{money(R.sales)}</td></tr>
-              {lines.map(([k, v]) => <tr key={k}><td className="muted">− {k}</td><td className="num bad-t">{money(v)}</td></tr>)}
-              <tr><td><b>إجمالي التكلفة المختارة</b></td><td className="num b bad-t">{money(totalCost)}</td></tr>
-              <tr className="hl"><td><b>الصافي بعد التكلفة</b></td><td className={'num b ' + (win ? 'ok-t' : 'bad-t')}>{money(net)}</td></tr>
+              <tr><td>المبيعات المسلّمة (قبل الخصم)</td><td className="num">{money(S.gross)}</td></tr>
+              <tr><td>الخصومات</td><td className="num bad-t">{money(-S.disc)}</td></tr>
+              <tr className="hl"><td><b>الإيراد</b></td><td className="num b">{money(S.revenue)}</td></tr>
+              <tr><td className="muted">− تكلفة البضاعة المباعة {countMode ? '(بالجرد)' : '(تقديري)'}</td><td className="num bad-t">{money(cogs)}</td></tr>
+              <tr className="hl"><td><b>مجمل الربح</b></td><td className={'num b ' + (gross >= 0 ? 'ok-t' : 'bad-t')}>{money(gross)}</td></tr>
+              {opexLines.map(([k, v]) => <tr key={k}><td className="muted">− {k}</td><td className="num bad-t">{money(v)}</td></tr>)}
+              <tr><td><b>إجمالي مصاريف التشغيل</b></td><td className="num b bad-t">{money(opex)}</td></tr>
+              {capital > 0 && <tr><td className="muted">− أصول مختارة</td><td className="num bad-t">{money(capital)}</td></tr>}
+              <tr className="hl"><td><b>صافي الربح</b></td><td className={'num b ' + (win ? 'ok-t' : 'bad-t')}>{money(net)}</td></tr>
             </tbody></table>
             <div className="grid g2" style={{ marginTop: 12, gap: 8 }}>
-              <div className="kpi"><small>هامش الربح</small><b style={{ fontSize: 22 }}>{R.sales ? Math.round((net / R.sales) * 100) : 0}%</b></div>
-              <div className="kpi"><small>ربح البوكس الواحد</small><b style={{ fontSize: 22 }}>{R.boxes ? money(net / R.boxes) : 0}</b></div>
-              <div className="kpi"><small>متوسط سعر البوكس</small><b style={{ fontSize: 22 }}>{R.boxes ? money(R.sales / R.boxes) : 0}</b></div>
-              <div className="kpi"><small>تكلفة البوكس الواحد</small><b style={{ fontSize: 22 }}>{R.boxes ? money(totalCost / R.boxes) : 0}</b></div>
+              <div className="kpi"><small>هامش مجمل الربح</small><b style={{ fontSize: 22 }}>{S.revenue ? Math.round((gross / S.revenue) * 100) : 0}%</b></div>
+              <div className="kpi"><small>هامش صافي الربح</small><b style={{ fontSize: 22 }}>{S.revenue ? Math.round((net / S.revenue) * 100) : 0}%</b></div>
+              <div className="kpi"><small>ربح البوكس الواحد</small><b style={{ fontSize: 22 }}>{S.boxes ? money(net / S.boxes) : 0}</b></div>
+              <div className="kpi"><small>متوسط سعر البوكس</small><b style={{ fontSize: 22 }}>{S.boxes ? money(S.revenue / S.boxes) : 0}</b></div>
             </div>
           </div>
         </div>

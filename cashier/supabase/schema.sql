@@ -337,6 +337,7 @@ begin
   from jsonb_array_elements(p_items) i;
 
   if v_consumed then perform public._order_stock(v_id, -1); end if;    -- اخصم الجديد
+  if (select status from orders where id = v_id) = 'delivered' then perform public._freeze_costs(v_id); end if;
 
   perform public.log_event(case when v_new then 'order_created' else 'order_updated' end,
           jsonb_build_object('order_id', v_id, 'order_no', (select order_no from orders where id = v_id)));
@@ -362,6 +363,8 @@ begin
   end if;
 
   update orders set status = p_status, stock_consumed = v_needs, updated_at = now() where id = p_id;
+  if p_status = 'delivered' then perform public._freeze_costs(p_id);
+  else update order_items set cost_snapshot = null where order_id = p_id; end if;
   perform public.log_event('order_status', jsonb_build_object('order_id', p_id,
           'order_no', (select order_no from orders where id = p_id), 'status', p_status));
 end $$;
@@ -489,3 +492,213 @@ end $$;
 update public.settings set data = jsonb_build_object(
   'expense_categories', jsonb_build_array('خامات أكل','مشروبات','تغليف وكراتين','إيجار','مرتبات','توصيل ونقل','تسويق وإعلانات','كهرباء ومياه','بنزين','صيانة مركبات','تأمين وترخيص مركبات','مخالفات','شراء مركبة','أخرى')
 ) || data where id = 1;
+
+-- =====================================================================
+--  الدفعة ١: تكلفة بمتوسط مرجّح، دفعات المصاريف، الجرد، قفل الشهر
+-- =====================================================================
+alter table public.materials add column if not exists avg_cost  numeric(14,6) not null default 0;  -- متوسط مرجّح لوحدة القياس (جرام/مل/قطعة)
+alter table public.materials add column if not exists last_cost numeric(14,6) not null default 0;  -- آخر سعر شراء
+update public.materials set avg_cost = purchase_price / nullif(price_per, 0) where avg_cost = 0 and purchase_price > 0;
+
+alter table public.order_items add column if not exists cost_snapshot numeric(12,4);  -- تكلفة البوكس الواحد وقت التسليم (مجمّدة)
+
+alter table public.expenses add column if not exists kind        text not null default 'opex' check (kind in ('goods','opex','capital'));
+alter table public.expenses add column if not exists group_name  text;
+alter table public.expenses add column if not exists due_date    date;
+alter table public.expenses add column if not exists material_id uuid references public.materials on delete set null;
+alter table public.expenses add column if not exists qty         numeric(14,2);                       -- كمية الشراء بوحدة الخامة الأساسية
+alter table public.expenses add column if not exists meta        jsonb not null default '{}'::jsonb;  -- منصة/حملة التسويق وغيره
+-- ملاحظة: عمود paid القديم مبقاش بيتستخدم — "اتدفع" بيتحسب من expense_payments.
+
+create table if not exists public.expense_payments (
+  id          uuid primary key default gen_random_uuid(),
+  expense_id  uuid not null references public.expenses on delete cascade,
+  amount      numeric(12,2) not null check (amount > 0),
+  method      text not null default 'cash' check (method in ('cash','transfer','cheque','card','other')),
+  paid_at     date not null default current_date,
+  note        text,
+  created_by  uuid references public.profiles default auth.uid(),
+  created_at  timestamptz not null default now()
+);
+create index if not exists expense_payments_exp_idx on public.expense_payments (expense_id);
+-- المصاريف القديمة المدفوعة تاخد دفعة كاملة (مرة واحدة)
+insert into public.expense_payments (expense_id, amount, method, paid_at)
+select e.id, e.amount, case when e.payment_method in ('cash','transfer','cheque','card') then e.payment_method else 'other' end, coalesce(e.paid_at, e.expense_date)
+from public.expenses e where e.paid and not exists (select 1 from public.expense_payments p where p.expense_id = e.id);
+
+create table if not exists public.month_locks (
+  month      text primary key check (month ~ '^\d{4}-\d{2}$'),
+  locked_by  uuid references public.profiles default auth.uid(),
+  locked_at  timestamptz not null default now()
+);
+create table if not exists public.inventory_counts (
+  id          uuid primary key default gen_random_uuid(),
+  month       text not null check (month ~ '^\d{4}-\d{2}$'),
+  material_id uuid not null references public.materials on delete cascade,
+  qty         numeric(14,2) not null check (qty >= 0),
+  value       numeric(14,2) not null default 0,
+  counted_by  uuid references public.profiles default auth.uid(),
+  created_at  timestamptz not null default now(),
+  unique (month, material_id)
+);
+
+alter table public.expense_payments enable row level security;
+alter table public.month_locks      enable row level security;
+alter table public.inventory_counts enable row level security;
+drop policy if exists p_expense_payments_adm on public.expense_payments;
+create policy p_expense_payments_adm on public.expense_payments for all using (public.is_admin()) with check (public.is_admin());
+drop policy if exists p_inventory_counts_adm on public.inventory_counts;
+create policy p_inventory_counts_adm on public.inventory_counts for all using (public.is_admin()) with check (public.is_admin());
+drop policy if exists p_month_locks_sel on public.month_locks;
+create policy p_month_locks_sel on public.month_locks for select using (public.is_staff());   -- الكتابة من خلال الدوال بس
+
+-- ---- قفل الشهر: أي تعديل على أوردرات/مصاريف/جرد شهر مقفول بيترفض ----
+create or replace function public._month_locked(d date) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from month_locks where month = to_char(d, 'YYYY-MM'))
+$$;
+create or replace function public.trg_lock_orders() returns trigger language plpgsql as $$
+begin
+  if tg_op in ('UPDATE','DELETE') and public._month_locked(old.delivery_date) then
+    raise exception 'شهر % مقفول — المالك بس يقدر يفتحه', to_char(old.delivery_date, 'YYYY-MM'); end if;
+  if tg_op in ('INSERT','UPDATE') and public._month_locked(new.delivery_date) then
+    raise exception 'شهر % مقفول — المالك بس يقدر يفتحه', to_char(new.delivery_date, 'YYYY-MM'); end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end $$;
+create or replace function public.trg_lock_expenses() returns trigger language plpgsql as $$
+begin
+  if tg_op in ('UPDATE','DELETE') and public._month_locked(old.expense_date) then
+    raise exception 'شهر % مقفول — المالك بس يقدر يفتحه', to_char(old.expense_date, 'YYYY-MM'); end if;
+  if tg_op in ('INSERT','UPDATE') and public._month_locked(new.expense_date) then
+    raise exception 'شهر % مقفول — المالك بس يقدر يفتحه', to_char(new.expense_date, 'YYYY-MM'); end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end $$;
+create or replace function public.trg_lock_counts() returns trigger language plpgsql as $$
+declare m text := coalesce(new.month, old.month);
+begin
+  if public._month_locked((m || '-01')::date) then raise exception 'شهر % مقفول — المالك بس يقدر يفتحه', m; end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end $$;
+drop trigger if exists lock_orders   on public.orders;
+create trigger lock_orders   before insert or update or delete on public.orders           for each row execute function public.trg_lock_orders();
+drop trigger if exists lock_expenses on public.expenses;
+create trigger lock_expenses before insert or update or delete on public.expenses         for each row execute function public.trg_lock_expenses();
+drop trigger if exists lock_counts   on public.inventory_counts;
+create trigger lock_counts   before insert or update or delete on public.inventory_counts for each row execute function public.trg_lock_counts();
+
+create or replace function public.lock_month(p_month text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  insert into month_locks (month, locked_by) values (p_month, auth.uid()) on conflict do nothing;
+  perform public.log_event('month_locked', jsonb_build_object('month', p_month));
+end $$;
+create or replace function public.unlock_month(p_month text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.my_role() <> 'owner' then raise exception 'المالك بس يقدر يفتح شهر مقفول'; end if;
+  delete from month_locks where month = p_month;
+  perform public.log_event('month_unlocked', jsonb_build_object('month', p_month));
+end $$;
+
+-- ---- تجميد تكلفة الأوردر وقت التسليم ----
+create or replace function public._freeze_costs(p_order uuid) returns void
+language sql security definer set search_path = public as $$
+  update order_items oi set cost_snapshot = (
+    select coalesce(sum(bi.qty * case when m.avg_cost > 0 then m.avg_cost else coalesce(m.purchase_price / nullif(m.price_per, 0), 0) end), 0)
+    from box_items bi join materials m on m.id = bi.material_id where bi.box_id = oi.box_id)
+  where oi.order_id = p_order;
+$$;
+
+-- ---- تسجيل مصروف (ولو خامة مربوطة بالمخزون: يزوّد المخزون ويحدّث متوسط التكلفة) ----
+create or replace function public.record_expense(p_expense jsonb, p_deposit numeric default 0, p_method text default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_id uuid; v_amt numeric := (p_expense->>'amount')::numeric;
+  v_mat uuid := nullif(p_expense->>'material_id','')::uuid; v_qty numeric := nullif(p_expense->>'qty','')::numeric;
+  v_date date := coalesce(nullif(p_expense->>'expense_date','')::date, current_date);
+  v_credit boolean := coalesce(p_expense->>'payment_method','cash') = 'credit';
+  v_pay numeric; v_m materials%rowtype; v_unit numeric; v_avg numeric;
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  if v_amt is null or v_amt <= 0 then raise exception 'اكتب المبلغ'; end if;
+  insert into expenses (expense_date, category, group_name, kind, description, amount, supplier_id, vehicle_id, order_id,
+                        material_id, qty, meta, payment_method, due_date, reference, notes, paid)
+  values (v_date, p_expense->>'category', p_expense->>'group_name', coalesce(nullif(p_expense->>'kind',''),'opex'),
+          p_expense->>'description', v_amt, nullif(p_expense->>'supplier_id','')::uuid, nullif(p_expense->>'vehicle_id','')::uuid,
+          nullif(p_expense->>'order_id','')::uuid, v_mat, v_qty, coalesce(p_expense->'meta','{}'::jsonb),
+          coalesce(p_expense->>'payment_method','cash'), nullif(p_expense->>'due_date','')::date,
+          p_expense->>'reference', p_expense->>'notes', false)
+  returning id into v_id;
+
+  v_pay := case when v_credit then least(greatest(coalesce(p_deposit,0),0), v_amt) else v_amt end;
+  if v_pay > 0 then
+    insert into expense_payments (expense_id, amount, method, paid_at)
+    values (v_id, v_pay, case when v_credit then coalesce(p_method,'cash') else p_expense->>'payment_method' end, v_date);
+  end if;
+
+  if v_mat is not null and v_qty > 0 then
+    select * into v_m from materials where id = v_mat for update;
+    v_unit := v_amt / v_qty;
+    v_avg := case when v_m.stock > 0 and v_m.avg_cost > 0 then (v_m.stock * v_m.avg_cost + v_qty * v_unit) / (v_m.stock + v_qty) else v_unit end;
+    update materials set avg_cost = v_avg, last_cost = v_unit where id = v_mat;
+    insert into stock_movements (material_id, delta, kind, unit_cost, note, created_by, created_by_name)
+    values (v_mat, v_qty, 'receive', v_unit, 'مشتريات (مصروف)', auth.uid(), public.my_name());
+  end if;
+  perform public.log_event('expense_recorded', jsonb_build_object('amount', v_amt, 'category', p_expense->>'category'));
+  return v_id;
+end $$;
+
+create or replace function public.pay_expense(p_expense uuid, p_amount numeric, p_method text default 'cash', p_note text default null, p_date date default current_date)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_amt numeric; v_paid numeric;
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  select amount into v_amt from expenses where id = p_expense for update;
+  if not found then raise exception 'المصروف غير موجود'; end if;
+  select coalesce(sum(amount),0) into v_paid from expense_payments where expense_id = p_expense;
+  if p_amount is null or p_amount <= 0 then raise exception 'اكتب المبلغ'; end if;
+  if p_amount > v_amt - v_paid + 0.005 then raise exception 'المبلغ أكبر من المتبقي (%)', v_amt - v_paid; end if;
+  insert into expense_payments (expense_id, amount, method, paid_at, note) values (p_expense, p_amount, coalesce(p_method,'cash'), p_date, p_note);
+  perform public.log_event('expense_paid', jsonb_build_object('expense_id', p_expense, 'amount', p_amount));
+end $$;
+
+create or replace function public.delete_expense(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare e expenses%rowtype;
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  select * into e from expenses where id = p_id;
+  if not found then return; end if;
+  if e.material_id is not null and coalesce(e.qty,0) > 0 then   -- رجّع المخزون اللي دخل مع الشراء
+    insert into stock_movements (material_id, delta, kind, note, created_by, created_by_name)
+    values (e.material_id, -e.qty, 'adjust', 'إلغاء مشتريات (مسح مصروف)', auth.uid(), public.my_name());
+  end if;
+  delete from expenses where id = p_id;
+  perform public.log_event('expense_deleted', jsonb_build_object('amount', e.amount, 'category', e.category));
+end $$;
+
+create or replace function public.save_counts(p_month text, p_rows jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  insert into inventory_counts (month, material_id, qty, value, counted_by)
+  select p_month, (r->>'material_id')::uuid, (r->>'qty')::numeric,
+         round((r->>'qty')::numeric * case when m.avg_cost > 0 then m.avg_cost else coalesce(m.purchase_price / nullif(m.price_per,0), 0) end, 2), auth.uid()
+  from jsonb_array_elements(p_rows) r join materials m on m.id = (r->>'material_id')::uuid
+  on conflict (month, material_id) do update set qty = excluded.qty, value = excluded.value, counted_by = excluded.counted_by, created_at = now();
+  perform public.log_event('counts_saved', jsonb_build_object('month', p_month));
+end $$;
+
+update public.settings set data = jsonb_build_object(
+  'due_alert_days', 3,
+  'expense_groups', jsonb_build_array(
+    jsonb_build_object('name','خامات وبضاعة','kind','goods','form','material','items', jsonb_build_array('أكل','عيش','مياه','عصير','علب','كراتين')),
+    jsonb_build_object('name','مركبات','kind','opex','form','vehicle','items', jsonb_build_array('بنزين','صيانة عربية','سالك','باركينج','تأمين وترخيص','مخالفات')),
+    jsonb_build_object('name','مركبات — أصول','kind','capital','form','vehicle','items', jsonb_build_array('شراء مركبة')),
+    jsonb_build_object('name','تسويق','kind','opex','form','marketing','items', jsonb_build_array('سوشيال ميديا','إعلانات مدفوعة','تصوير ومحتوى','مطبوعات')),
+    jsonb_build_object('name','إيجار ومرافق','kind','opex','form','general','items', jsonb_build_array('إيجار','كهرباء ومياه','إنترنت وتليفون')),
+    jsonb_build_object('name','مرتبات وعمالة','kind','opex','form','general','items', jsonb_build_array('مرتبات','عمولة','مكافآت')),
+    jsonb_build_object('name','نقل وتوصيل','kind','opex','form','general','items', jsonb_build_array('توصيل ونقل')),
+    jsonb_build_object('name','صيانة ومعدات','kind','opex','form','general','items', jsonb_build_array('صيانة مطبخ','أدوات ومعدات'))
+  )) || data where id = 1;

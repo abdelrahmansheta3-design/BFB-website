@@ -172,3 +172,12 @@ tr.hl td{background:var(--cream)}
 .mcard .mn{font-weight:600;min-height:2.6em;display:flex;align-items:center;justify-content:center}
 .mcard .mq{font-size:30px;font-weight:700;line-height:1.1;color:var(--ink)}
 .mcard.low .mq{color:var(--warn)}.mcard.out .mq{color:var(--bad)}
+
+/* ---- اختيار البند ---- */
+.picker{position:relative}
+.pbtn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:11px 14px;cursor:pointer;text-align:start;font-size:15px}
+.pback{position:fixed;inset:0;z-index:60}
+.picker .panel{position:absolute;inset-inline:0;top:calc(100% + 6px);z-index:61;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(43,26,16,.25);padding:10px;max-height:340px;overflow:auto;display:grid;gap:8px}
+.picker .gname{font-size:12px;color:var(--muted);font-weight:700;margin:4px 0}
+.picker .chip{border:1px solid transparent;cursor:pointer}.picker .chip:hover,.picker .chip.sel{border-color:var(--brand);background:var(--brand)!important;color:#fff}
+.picker .addrow{border-top:1px solid var(--line);padding-top:8px}

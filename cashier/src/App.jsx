@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, isDemo } from './lib/api.js';
-import { iso, stockState, ROLE } from './lib/util.js';
+import { iso, addDays, enrich, stockState, ROLE } from './lib/util.js';
 import Login from './pages/Login.jsx';
 import Today from './pages/Today.jsx';
 import Orders from './pages/Orders.jsx';
@@ -14,6 +14,7 @@ import Reports from './pages/Reports.jsx';
 import Settings from './pages/Settings.jsx';
 import Expenses from './pages/Expenses.jsx';
 import Closing from './pages/Closing.jsx';
+import Stocktake from './pages/Stocktake.jsx';
 import { OrderView } from './pages/Orders.jsx';
 
 const Ctx = createContext(null);
@@ -27,6 +28,7 @@ const PAGES = [
   { id: 'dues', ic: '💰', label: 'المدفوعات', C: Dues, admin: true },
   { id: 'expenses', ic: '💳', label: 'المصاريف والموردين', C: Expenses, admin: true },
   { id: 'closing', ic: '🧮', label: 'الإقفال (الربح)', C: Closing, admin: true },
+  { id: 'stocktake', ic: '📋', label: 'جرد آخر الشهر', C: Stocktake, admin: true },
   { id: 'reports', ic: '📈', label: 'التقارير', C: Reports, admin: true },
   { id: 'hr', ic: '👥', label: 'الموارد البشرية', C: HR, admin: true },
   { id: 'team', ic: '🔑', label: 'المستخدمين', C: Team, admin: true },
@@ -43,7 +45,7 @@ export default function App() {
   const [toast, setToast] = useState(null);
 
   const flash = useCallback((msg, err) => { setToast({ msg, err }); setTimeout(() => setToast(null), err ? 4500 : 2200); }, []);
-  const refresh = useCallback(async () => { try { setData(await api.load()); } catch (e) { flash(e.message, true); } }, [flash]);
+  const refresh = useCallback(async () => { try { setData(enrich(await api.load())); } catch (e) { flash(e.message, true); } }, [flash]);
 
   useEffect(() => { api.session().then(setUser).catch(() => setUser(null)); }, []);
   useEffect(() => {
@@ -82,10 +84,13 @@ export default function App() {
   }, [refresh, flash]);
 
   const alerts = useMemo(() => {
-    if (!data) return { low: [], dueToday: [], overdue: [] };
+    if (!data) return { low: [], dueToday: [], overdue: [], supOver: [], supToday: [], supSoon: [] };
     const low = data.materials.filter((m) => m.active && stockState(m) !== 'ok');
     const t = iso(); const open = (data.dues || []).filter((d) => !d.paid);
-    return { low, dueToday: open.filter((d) => d.due_date === t), overdue: open.filter((d) => d.due_date < t) };
+    const days = Number(data.settings?.data?.due_alert_days ?? 3);
+    const sd = (data.expenses || []).filter((e) => !e.paid && e.due_date);
+    return { low, dueToday: open.filter((d) => d.due_date === t), overdue: open.filter((d) => d.due_date < t),
+      supOver: sd.filter((e) => e.due_date < t), supToday: sd.filter((e) => e.due_date === t), supSoon: sd.filter((e) => e.due_date > t && e.due_date <= addDays(t, days)) };
   }, [data]);
 
   if (user === undefined) return null;
@@ -99,7 +104,7 @@ export default function App() {
     const o = data?.orders.find((x) => x.id === t.orderId);
     return o ? `أوردر #${o.order_no}` : 'أوردر جديد';
   };
-  const badge = (id) => id === 'inventory' ? alerts.low.length : id === 'dues' ? alerts.dueToday.length + alerts.overdue.length : 0;
+  const badge = (id) => id === 'inventory' ? alerts.low.length : id === 'dues' ? alerts.dueToday.length + alerts.overdue.length : id === 'expenses' ? alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length : 0;
   const ctx = { user, isAdmin, data, settings, refresh, act, flash, alerts, go: openPage, openPage, openOrder, newOrder, closeTab, replaceTab };
 
   return (
