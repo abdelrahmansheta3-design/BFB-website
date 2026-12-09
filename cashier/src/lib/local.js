@@ -28,6 +28,11 @@ function migrate(d) {
     if (!d.expense_payments.some((p) => p.expense_id === e.id) && e.paid) d.expense_payments.push({ id: uid(), expense_id: e.id, amount: e.amount, method: ['cash', 'transfer', 'cheque', 'card'].includes(e.payment_method) ? e.payment_method : 'other', paid_at: e.paid_at || e.expense_date, note: '' });
   });
 }
+// إجمالي المرتبات الشهري (للمحاسب: من غير تفاصيل كل موظف)
+const payrollTotals = (d) => { const out = {}; const now = new Date();
+  for (let i = 0; i < 37; i++) { const dt = new Date(now.getFullYear(), now.getMonth() - i, 15); const m = dt.toISOString().slice(0, 7); let t = 0;
+    d.employees.filter((e) => e.active && (!e.start_date || e.start_date.slice(0, 7) <= m)).forEach((e) => { t += Number(e.monthly_salary) + d.hr_adjustments.filter((a) => a.employee_id === e.id && a.month.slice(0, 7) === m).reduce((s, a) => s + (a.kind === 'bonus' ? 1 : -1) * Number(a.amount), 0); }); out[m] = t; }
+  return out; };
 const monthOf = (d) => String(d).slice(0, 7);
 const assertOpen = (date) => { if (date && load().month_locks.some((l) => l.month === monthOf(date))) throw new Error(`شهر ${monthOf(date)} مقفول — المالك بس يقدر يفتحه`); };
 const freeze = (o) => { const d = load(); (o.order_items || []).forEach((oi) => { oi.cost_snapshot = d.box_items.filter((b) => b.box_id === oi.box_id).reduce((s, b) => { const m = d.materials.find((x) => x.id === b.material_id); return s + (m ? matCostPerUnit(m) * b.qty : 0); }, 0); }); };
@@ -81,9 +86,11 @@ export const local = {
   },
   async signOut() { log('logout'); save(); ls.del(SES); clearLogin(); },
   async load() {
-    const d = load(); const admin = isAdmin();
-    const out = { day_closings: d.day_closings.filter((c) => admin || c.user_id === me()?.id), settings: d.settings, boxes: d.boxes, box_items: d.box_items, materials: d.materials, orders: d.orders, stock_movements: d.stock_movements.slice(0, 300) };
-    if (admin) Object.assign(out, { supplier_items: d.supplier_items, customers: d.customers, staff_invites: d.staff_invites, payments: d.payments, dues: d.dues, employees: d.employees, hr_adjustments: d.hr_adjustments, suppliers: d.suppliers, vehicles: d.vehicles, expenses: d.expenses, expense_payments: d.expense_payments, month_locks: d.month_locks, inventory_counts: d.inventory_counts, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300) });
+    const d = load(); const admin = isAdmin(); const acct = me()?.role === 'accountant'; const fin = admin || acct;
+    const out = { settings: d.settings, boxes: d.boxes, box_items: d.box_items, materials: d.materials, orders: d.orders };
+    if (!acct) Object.assign(out, { day_closings: d.day_closings.filter((c) => admin || c.user_id === me()?.id), stock_movements: d.stock_movements.slice(0, 300) });
+    if (fin) Object.assign(out, { payments: d.payments, dues: d.dues, supplier_items: d.supplier_items, customers: d.customers, suppliers: d.suppliers, vehicles: d.vehicles, expenses: d.expenses, expense_payments: d.expense_payments, month_locks: d.month_locks, inventory_counts: d.inventory_counts, payroll: payrollTotals(d) });
+    if (admin) Object.assign(out, { employees: d.employees, hr_adjustments: d.hr_adjustments, staff_invites: d.staff_invites, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300) });
     return JSON.parse(JSON.stringify(out));
   },
   async saveRow(table, row) {

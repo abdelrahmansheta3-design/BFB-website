@@ -65,7 +65,7 @@ function CollectModal({ c, orders, onClose }) {
 }
 
 function CustomerAccount({ c, onBack, onEdit }) {
-  const { data, openOrder } = useApp(); const [collect, setCollect] = useState(false);
+  const { data, openOrder, readOnly } = useApp(); const [collect, setCollect] = useState(false);
   const st = customerStats(data, c); const today = iso();
   const pays = data.payments.filter((p) => st.orders.some((o) => o.id === p.order_id)).sort((a, b) => b.paid_at.localeCompare(a.paid_at));
   const over = c.credit_limit != null && c.credit_limit !== '' && st.remaining > Number(c.credit_limit);
@@ -76,11 +76,11 @@ function CustomerAccount({ c, onBack, onEdit }) {
       <div className="row" style={{ marginBottom: 12 }}><button className="btn sm" onClick={onBack}>← كل العملاء</button><h2 style={{ fontSize: 20 }}>{c.company || c.name}</h2>{c.company && <span className="muted">{c.name}{c.title ? ` · ${c.title}` : ''}</span>}{c.phone && <a href={'tel:' + c.phone} dir="ltr" className="small">{c.phone}</a>}<span className="sp" />
         <button className="btn" onClick={() => exportXlsx(`حساب-${c.company || c.name}`, [{ name: 'كشف الحساب', rows: rows(), widths: [8, 12, 12, 10, 12, 12, 12], boldRows: [st.orders.length + 1] }, { name: 'الدفعات', rows: payRows(), widths: [12, 12, 12, 24] }])}>Excel ⬇</button>
         <button className="btn" onClick={() => exportPdf(`كشف حساب: ${c.company || c.name}`, [c.name, c.title, c.phone].filter(Boolean).join(' · '), [{ summary: [['إجمالي المطلوب', money(st.billed)], ['المحصّل', money(st.paid)], ['المتبقي', money(st.remaining), st.remaining ? 'bad' : 'good']] }, { title: 'الأوردرات', rows: rows(), boldRows: [st.orders.length] }, { title: 'الدفعات', rows: payRows() }])}>PDF ⬇</button>
-        <button className="btn" onClick={() => onEdit(c)}>تعديل العميل</button></div>
+        {!readOnly && <button className="btn" onClick={() => onEdit(c)}>تعديل العميل</button>}</div>
       {over && <div className="banner bad">⚠️ المتبقي ({money(st.remaining)}) أكتر من حد الكريديت ({money(c.credit_limit)})</div>}
       <div className="grid g3" style={{ marginBottom: 14 }}>
         <div className="kpi"><small>إجمالي المطلوب ({st.orders.length} أوردر · {st.boxes} بوكس)</small><b>{money(st.billed)}</b></div><div className="kpi"><small>المحصّل</small><b className="ok-t">{money(st.paid)}</b></div>
-        <div className={'kpi' + (st.remaining ? ' hl' : '')}><small>المتبقي على العميل</small><b>{money(st.remaining)}</b>{st.remaining > 0 && <div><button className="btn sm" style={{ marginTop: 6 }} onClick={() => setCollect(true)}>سجّل تحصيل</button></div>}</div>
+        <div className={'kpi' + (st.remaining ? ' hl' : '')}><small>المتبقي على العميل</small><b>{money(st.remaining)}</b>{st.remaining > 0 && !readOnly && <div><button className="btn sm" style={{ marginTop: 6 }} onClick={() => setCollect(true)}>سجّل تحصيل</button></div>}</div>
       </div>
       <div className="card tw"><h3>الأوردرات</h3>{st.orders.length === 0 ? <Empty>مفيش أوردرات</Empty> : <table><thead><tr><th>#</th><th>التسليم</th><th>الحالة</th><th className="num">الإجمالي</th><th className="num">المدفوع</th><th className="num">المتبقي</th><th>الدفع</th></tr></thead><tbody>
         {[...st.orders].sort((a, b) => b.delivery_date.localeCompare(a.delivery_date)).map((o) => { const pd = paidOf(data, o.id); const rem = Math.max(Number(o.total) - pd, 0); const due = data.dues.filter((d) => d.order_id === o.id && !d.paid).map((d) => d.due_date).sort()[0];
@@ -95,7 +95,7 @@ function CustomerAccount({ c, onBack, onEdit }) {
 }
 
 export default function Customers() {
-  const { data } = useApp();
+  const { data, readOnly } = useApp();
   const [q, setQ] = useState(''); const [acc, setAcc] = useState(null); const [form, setForm] = useState(undefined); const [onlyDebt, setOnlyDebt] = useState(false);
   const rows = useMemo(() => data.customers.map((c) => ({ c, st: customerStats(data, c) })).filter(({ c, st }) => (!q.trim() || `${c.name} ${c.company || ''} ${c.phone || ''} ${c.title || ''}`.includes(q.trim())) && (!onlyDebt || st.remaining > 0)).sort((a, b) => b.st.remaining - a.st.remaining || b.st.sales - a.st.sales), [data, q, onlyDebt]);
   const tot = rows.reduce((s, { st }) => ({ sales: s.sales + st.sales, rem: s.rem + st.remaining }), { sales: 0, rem: 0 });
@@ -105,7 +105,7 @@ export default function Customers() {
     <>
       <div className="top"><h1>العملاء</h1><span className="sp" />
         {!cur && <><button className="btn" onClick={() => exportXlsx('العملاء', [{ name: 'العملاء', rows: table(), widths: [20, 22, 18, 14, 22, 10, 14, 12, 12, 12] }])}>Excel ⬇</button><button className="btn" onClick={() => exportPdf('حسابات العملاء', `${rows.length} عميل`, [{ summary: [['مبيعات مسلّمة', money(tot.sales)], ['المتبقي عند العملاء', money(tot.rem), tot.rem ? 'bad' : 'good'], ['عدد العملاء', rows.length]], rows: table() }])}>PDF ⬇</button></>}
-        <button className="btn pri" onClick={() => setForm(null)}>+ عميل</button></div>
+        {!readOnly && <button className="btn pri" onClick={() => setForm(null)}>+ عميل</button>}</div>
       {cur ? <CustomerAccount c={cur} onBack={() => setAcc(null)} onEdit={setForm} /> : <>
         <div className="grid g3" style={{ marginBottom: 14 }}>
           <div className="kpi"><small>عدد العملاء</small><b>{rows.length}</b></div><div className="kpi"><small>مبيعات مسلّمة</small><b>{money(tot.sales)}</b></div>
@@ -118,7 +118,7 @@ export default function Customers() {
               <td><b>{c.company || c.name}</b><div className="muted small">{c.company ? c.name : ''}{c.title ? ` · ${c.title}` : ''}</div></td>
               <td dir="ltr" style={{ textAlign: 'start' }} className="small">{c.phone}</td><td className="num">{st.orders.length}</td><td className="num">{money(st.sales)}</td>
               <td className={'num b ' + (st.remaining ? 'bad-t' : '')}>{money(st.remaining)} {over && <Badge kind="red">فوق الحد</Badge>}</td><td className="small">{st.last && dateShort(st.last)}</td>
-              <td onClick={(e) => e.stopPropagation()}><button className="btn sm" onClick={() => setForm(c)}>تعديل</button></td></tr>); })}
+              <td onClick={(e) => e.stopPropagation()}>{!readOnly && <button className="btn sm" onClick={() => setForm(c)}>تعديل</button>}</td></tr>); })}
         </tbody></table>}</div></>}
       {form !== undefined && <CustomerForm c={form} onClose={() => setForm(undefined)} />}
     </>

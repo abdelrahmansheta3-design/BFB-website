@@ -11,7 +11,7 @@ const Check = ({ on, set, label, right, sub, disabled }) => (
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 export default function Closing() {
-  const { data, settings, user, act } = useApp();
+  const { data, settings, user, act, readOnly } = useApp();
   const today = iso(); const groups = getGroups(settings);
   const [scope, setScope] = useState('month');
   const [month, setMonth] = useState(addMonths(today.slice(0, 7), 0));
@@ -66,6 +66,7 @@ export default function Closing() {
   const salaryCost = useMemo(() => {
     if (!salaries || orderScope) return 0; const months = new Set();
     if (monthScope) months.add(month); else if (scope === 'range') { for (let d = from.slice(0, 7) + '-01'; d <= to; d = addDays(d.slice(0, 7) + '-28', 4).slice(0, 7) + '-01') months.add(d.slice(0, 7)); } else data.orders.forEach((o) => months.add(o.delivery_date.slice(0, 7)));
+    if (!data.employees) { let t = 0; months.forEach((m) => { t += Number(data.payroll?.[m] || 0); }); return t; }   // المحاسب: إجمالي بس
     let t = 0; months.forEach((m) => data.employees.filter((e) => e.active && (!e.start_date || e.start_date.slice(0, 7) <= m)).forEach((e) => { t += Number(e.monthly_salary) + data.hr_adjustments.filter((a) => a.employee_id === e.id && a.month.slice(0, 7) === m).reduce((s, a) => s + (a.kind === 'bonus' ? 1 : -1) * Number(a.amount), 0); }));
     return t;
   }, [salaries, scope, month, from, to, data]);
@@ -107,7 +108,7 @@ export default function Closing() {
           <div className="card"><h3>١) النطاق</h3>
             <div className="tabs">{[['month', 'شهر'], ['range', 'بين تاريخين'], ['all', 'كل الفترة'], ['orders', 'أوردرات محددة']].map(([k, l]) => <button key={k} className={'tab' + (scope === k ? ' on' : '')} onClick={() => setScope(k)}>{l}</button>)}</div>
             {monthScope && <div className="row"><input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ width: 180 }} />
-              {!locked ? <button className="btn" onClick={lockNow}>🔒 اقفل الشهر</button> : user.role === 'owner' ? <button className="btn" onClick={() => confirm(`تفتح شهر ${month}؟`) && act(() => api.unlockMonth(month), 'اتفتح الشهر')}>🔓 افتح الشهر (مالك)</button> : <span className="muted small">المالك بس يقدر يفتحه</span>}</div>}
+              {readOnly ? (locked ? <Badge kind="bad">🔒 مقفول</Badge> : null) : !locked ? <button className="btn" onClick={lockNow}>🔒 اقفل الشهر</button> : user.role === 'owner' ? <button className="btn" onClick={() => confirm(`تفتح شهر ${month}؟`) && act(() => api.unlockMonth(month), 'اتفتح الشهر')}>🔓 افتح الشهر (مالك)</button> : <span className="muted small">المالك بس يقدر يفتحه</span>}</div>}
             {scope === 'range' && <div className="row"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ width: 170 }} /><span>→</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ width: 170 }} /></div>}
             {orderScope && <div className="pick">{data.orders.filter((o) => o.status === 'delivered').sort((a, b) => b.delivery_date.localeCompare(a.delivery_date)).map((o) => <Check key={o.id} on={picked.includes(o.id)} set={() => toggle(picked, setPicked, o.id)} label={`#${o.order_no} — ${o.company || o.customer_name}`} sub={dateShort(o.delivery_date)} right={money(o.total)} />)}</div>}
             <p className="muted small" style={{ marginTop: 8 }}>الإيراد = الأوردرات اللي اتسلّمت بس، بعد الخصم.</p>

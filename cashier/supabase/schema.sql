@@ -844,3 +844,55 @@ create index if not exists supplier_items_sup_idx on public.supplier_items (supp
 alter table public.supplier_items enable row level security;
 drop policy if exists p_supplier_items_adm on public.supplier_items;
 create policy p_supplier_items_adm on public.supplier_items for all using (public.is_admin()) with check (public.is_admin());
+
+-- =====================================================================
+--  دفعة ج: دور "محاسب" — قراءة فقط للحسابات (مفيش أي كتابة)
+-- =====================================================================
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check check (role in ('owner','manager','cashier','accountant','pending'));
+alter table public.staff_invites drop constraint if exists staff_invites_role_check;
+alter table public.staff_invites add constraint staff_invites_role_check check (role in ('owner','manager','cashier','accountant'));
+
+create or replace function public.is_finance() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(public.my_role() in ('owner','manager','accountant'), false)
+$$;
+create or replace function public.is_accountant() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(public.my_role() = 'accountant', false)
+$$;
+
+-- المحاسب يقدر يسجّل دخوله في سجل النشاط (الكتابة التانية كلها ممنوعة)
+create or replace function public.log_event(p_action text, p_details jsonb default null)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not (public.is_staff() or public.is_accountant()) then raise exception 'not allowed'; end if;
+  insert into activity_log (user_id, user_name, role, action, details)
+  values (auth.uid(), public.my_name(), public.my_role(), p_action, p_details);
+end $$;
+
+-- جداول العمليات اللي كان بيقراها الستاف: المحاسب كمان يقراها (أوردرات، بوكسات، خامات للتكلفة، إعدادات)
+do $$ declare t text; begin
+  foreach t in array array['orders','order_items','boxes','box_items','materials','settings'] loop
+    execute format('drop policy if exists %I on public.%I', 'p_'||t||'_sel', t);
+    execute format('create policy %I on public.%I for select using (public.is_staff() or public.is_accountant())', 'p_'||t||'_sel', t);
+  end loop;
+  -- جداول الحسابات: قراءة للمحاسب (الكتابة للمالك/المدير بس من policies الموجودة)
+  foreach t in array array['payments','dues','expenses','expense_payments','suppliers','supplier_items','customers','vehicles','inventory_counts'] loop
+    execute format('drop policy if exists %I on public.%I', 'p_'||t||'_acct', t);
+    execute format('create policy %I on public.%I for select using (public.is_accountant())', 'p_'||t||'_acct', t);
+  end loop;
+end $$;
+drop policy if exists p_month_locks_sel on public.month_locks;
+create policy p_month_locks_sel on public.month_locks for select using (public.is_staff() or public.is_accountant());
+
+-- المحاسب مايشوفش مرتب كل موظف: بس إجمالي المرتبات الشهري (بيتحسب هنا في السيرفر)
+create or replace function public.payroll_totals() returns table(month text, total numeric)
+language sql stable security definer set search_path = public as $$
+  select to_char(m, 'YYYY-MM'),
+    coalesce((select sum(e.monthly_salary) from employees e where e.active and (e.start_date is null or to_char(e.start_date,'YYYY-MM') <= to_char(m,'YYYY-MM'))), 0)
+    + coalesce((select sum(case when a.kind = 'bonus' then a.amount else -a.amount end) from hr_adjustments a join employees e on e.id = a.employee_id
+                where e.active and (e.start_date is null or to_char(e.start_date,'YYYY-MM') <= to_char(m,'YYYY-MM')) and to_char(a.month,'YYYY-MM') = to_char(m,'YYYY-MM')), 0)
+  from generate_series(date_trunc('month', current_date) - interval '36 months', date_trunc('month', current_date), interval '1 month') m
+  where public.is_finance()
+$$;

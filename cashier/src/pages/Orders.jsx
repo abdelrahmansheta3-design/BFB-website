@@ -37,8 +37,30 @@ function CustomerPicker({ f, setF }) {
   );
 }
 
+function OrderReadOnly({ order, onClose }) {
+  const { data } = useApp();
+  const pays = data.payments.filter((p) => p.order_id === order.id).sort((a, b) => a.paid_at.localeCompare(b.paid_at)); const dues = data.dues.filter((d) => d.order_id === order.id);
+  const paid = paidOf(data, order.id); const cust = data.customers?.find((c) => c.id === order.customer_id);
+  return (
+    <div className="card" style={{ maxWidth: 900 }}>
+      <div className="top"><h1>أوردر #{order.order_no}</h1><Badge kind={order.status === 'delivered' ? 'ok' : ''}>{STATUS[order.status]}</Badge><span className="sp" /><button className="btn" onClick={onClose}>إغلاق التاب ✕</button></div>
+      <div className="meta" style={{ marginBottom: 12 }}>
+        <div><span>العميل: </span><b>{order.company || order.customer_name}</b>{cust?.title && <span> · {cust.title}</span>}</div><div><span>التليفون: </span>{order.customer_phone}</div>
+        <div><span>التسليم: </span>{dateShort(order.delivery_date)} {timeOnly(order.delivery_time)}</div><div><span>باسم: </span>{order.attributed_to}</div>
+        <div><span>المصدر: </span>{order.source}</div><div><span>طريقة الدفع: </span>{PAY[order.payment_method] || order.payment_method}</div></div>
+      <table><thead><tr><th>البوكس</th><th className="num">العدد</th><th className="num">السعر</th><th className="num">الإجمالي</th></tr></thead><tbody>
+        {(order.order_items || []).map((i) => <tr key={i.id}><td>{i.box_name}</td><td className="num">{i.qty}</td><td className="num">{money(i.unit_price)}</td><td className="num">{money(i.qty * i.unit_price)}</td></tr>)}</tbody>
+        <tfoot><tr><td colSpan={3}>خصم {money(order.discount)} — الإجمالي</td><td className="num">{money(order.total)}</td></tr></tfoot></table>
+      <div className="grid g3" style={{ margin: '14px 0' }}><div className="kpi"><small>الإجمالي</small><b>{money(order.total)}</b></div><div className="kpi"><small>المدفوع</small><b className="ok-t">{money(paid)}</b></div><div className="kpi"><small>الباقي</small><b className={order.total - paid > 0.004 ? 'bad-t' : ''}>{money(Math.max(order.total - paid, 0))}</b></div></div>
+      {pays.length > 0 && <table><tbody>{pays.map((p) => <tr key={p.id}><td>{dateShort(p.paid_at)}</td><td>{PAY[p.method]}</td><td className="muted small">{p.reference || p.notes}</td><td className="num b">{money(p.amount)}</td></tr>)}</tbody></table>}
+      {dues.length > 0 && <div className="chips" style={{ marginTop: 10 }}>{dues.map((d) => <span key={d.id} className="chip">{d.paid ? '✓' : '⏳'} {money(d.amount)} · {dateShort(d.due_date)}</span>)}</div>}
+      {order.notes && <div className="note" style={{ marginTop: 10 }}>📝 {order.notes}</div>}
+    </div>
+  );
+}
+
 export function OrderView({ tabId, orderId }) {
-  const { data, settings, act, user, closeTab, replaceTab } = useApp();
+  const { data, settings, act, user, closeTab, replaceTab, readOnly } = useApp();
   const order = orderId ? data.orders.find((o) => o.id === orderId) : null;
   const isNew = !orderId;
   const onClose = () => closeTab(tabId);
@@ -85,6 +107,7 @@ export function OrderView({ tabId, orderId }) {
   const cancel = async () => { if (confirm('تلغي الأوردر؟')) { if (await act(() => api.setStatus(order.id, 'cancelled'), 'اتلغى')) onClose(); } };
 
   if (!isNew && !order) return <div className="empty">الأوردر ده اتمسح</div>;
+  if (readOnly) return order ? <OrderReadOnly order={order} onClose={onClose} /> : null;
   return (
     <div className="card" style={{ maxWidth: 1000 }}>
       <div className="top"><h1>{isNew ? 'أوردر جديد' : `أوردر #${order.order_no}`}</h1><span className="sp" />{!isNew && <button className="btn" onClick={() => setLbl(true)}>🏷 ملصق QR</button>}<button className="btn" onClick={onClose}>إغلاق التاب ✕</button></div>
@@ -196,7 +219,7 @@ function PayPanel({ order }) {
 }
 
 export default function Orders() {
-  const { data, openOrder, newOrder } = useApp();
+  const { data, openOrder, newOrder, readOnly } = useApp();
   const [q, setQ] = useState(''); const [st, setSt] = useState('all'); const [scope, setScope] = useState('upcoming');
   const today = iso();
   const rows = useMemo(() => data.orders.filter((o) => {
@@ -208,7 +231,7 @@ export default function Orders() {
   }).sort((a, b) => scope === 'past' ? b.delivery_date.localeCompare(a.delivery_date) : a.delivery_date.localeCompare(b.delivery_date) || (a.delivery_time || '').localeCompare(b.delivery_time || '')), [data, q, st, scope, today]);
   return (
     <>
-      <div className="top"><h1>الأوردرات</h1><span className="sp" /><button className="btn pri lg" onClick={newOrder}>+ أوردر جديد</button></div>
+      <div className="top"><h1>الأوردرات</h1><span className="sp" />{!readOnly && <button className="btn pri lg" onClick={newOrder}>+ أوردر جديد</button>}</div>
       <div className="row" style={{ marginBottom: 14 }}>
         <div className="tabs" style={{ margin: 0 }}>{[['upcoming', 'القادمة'], ['past', 'السابقة'], ['all', 'الكل']].map(([k, l]) => <button key={k} className={'tab' + (scope === k ? ' on' : '')} onClick={() => setScope(k)}>{l}</button>)}</div>
         <select value={st} onChange={(e) => setSt(e.target.value)} style={{ width: 150 }}><option value="all">كل الحالات</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>

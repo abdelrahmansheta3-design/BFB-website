@@ -38,17 +38,26 @@ export const remote = {
   },
   async signOut() { try { await supabase.rpc('log_event', { p_action: 'logout' }); } catch { /* */ } clearLogin(); await supabase.auth.signOut(); },
   async load() {
-    const p = await profile(); const admin = isAdminRole(p?.role);
+    const p = await profile(); const admin = isAdminRole(p?.role); const acct = p?.role === 'accountant'; const fin = admin || acct;
     const sel = (t, q = '*') => supabase.from(t).select(q);
     const jobs = {
       settings: sel('settings').then(ok), boxes: sel('boxes').order('sort').then(ok), box_items: sel('box_items').order('sort').then(ok),
       materials: sel('materials').order('name').then(ok), orders: sel('orders', '*, order_items(*)').order('delivery_date', { ascending: false }).limit(1000).then(ok),
+    };
+    if (!acct) Object.assign(jobs, {
       day_closings: sel('day_closings').order('created_at', { ascending: false }).limit(500).then(ok),
       stock_movements: sel('stock_movements').order('created_at', { ascending: false }).limit(300).then(ok),
-    };
+    });
+    if (fin) Object.assign(jobs, {   // المالك والمدير والمحاسب (المحاسب قراءة بس — RLS في الداتابيس)
+      payments: sel('payments').then(ok), dues: sel('dues').order('due_date').then(ok), supplier_items: sel('supplier_items').order('name').then(ok),
+      customers: sel('customers').order('name').then(ok), suppliers: sel('suppliers').order('name').then(ok), vehicles: sel('vehicles').order('created_at').then(ok),
+      expenses: sel('expenses').order('expense_date', { ascending: false }).limit(3000).then(ok), expense_payments: sel('expense_payments').then(ok),
+      month_locks: sel('month_locks').then(ok), inventory_counts: sel('inventory_counts').then(ok),
+      payroll: supabase.rpc('payroll_totals').then(ok).then((rows) => Object.fromEntries((rows || []).map((r) => [r.month, Number(r.total)]))),
+    });
     if (admin) Object.assign(jobs, {
-      payments: sel('payments').then(ok), dues: sel('dues').order('due_date').then(ok), employees: sel('employees').order('created_at').then(ok),
-      hr_adjustments: sel('hr_adjustments').then(ok), supplier_items: sel('supplier_items').order('name').then(ok), customers: sel('customers').order('name').then(ok), staff_invites: sel('staff_invites').order('created_at', { ascending: false }).then(ok), expense_payments: sel('expense_payments').then(ok), month_locks: sel('month_locks').then(ok), inventory_counts: sel('inventory_counts').then(ok), suppliers: sel('suppliers').order('name').then(ok), vehicles: sel('vehicles').order('created_at').then(ok), expenses: sel('expenses').order('expense_date', { ascending: false }).limit(3000).then(ok), profiles: sel('profiles').order('created_at').then(ok),
+      employees: sel('employees').order('created_at').then(ok), hr_adjustments: sel('hr_adjustments').then(ok),
+      staff_invites: sel('staff_invites').order('created_at', { ascending: false }).then(ok), profiles: sel('profiles').order('created_at').then(ok),
       activity_log: sel('activity_log').order('created_at', { ascending: false }).limit(300).then(ok),
     });
     const keys = Object.keys(jobs); const vals = await Promise.all(Object.values(jobs));

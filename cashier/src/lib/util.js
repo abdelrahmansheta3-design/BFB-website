@@ -18,7 +18,7 @@ export const STATUS = { new: 'جديد', preparing: 'بيتحضّر', ready: 'ج
 export const NEXT = { new: 'preparing', preparing: 'ready', ready: 'delivered' };
 export const NEXT_LABEL = { new: 'ابدأ التحضير', preparing: 'خلّصته — جاهز', ready: 'تم التسليم' };
 export const PAY = { cash: 'كاش', transfer: 'تحويل', cheque: 'شيك', card: 'كارت', other: 'أخرى', credit: 'آجل', deferred: 'آجل' };
-export const ROLE = { owner: 'مالك', manager: 'مدير', cashier: 'كاشير', pending: 'معلّق' };
+export const ROLE = { owner: 'مالك', manager: 'مدير', accountant: 'محاسب', cashier: 'كاشير', pending: 'معلّق' };
 export const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 export const ACTION = {
   login: 'فتح السيستم', logout: 'قفل السيستم', logout_without_close: 'خرج من غير تقفيل اليوم', order_created: 'عمل أوردر', order_updated: 'عدّل أوردر',

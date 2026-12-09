@@ -86,7 +86,7 @@ function ItemForm({ sup, it, onClose }) {
 
 // ---------- حساب مورد ----------
 function SupplierAccount({ s, onBack, onEdit }) {
-  const { data, settings } = useApp(); const [pay, setPay] = useState(null); const [item, setItem] = useState(undefined);
+  const { data, settings, readOnly } = useApp(); const [pay, setPay] = useState(null); const [item, setItem] = useState(undefined);
   const today = iso(); const days = Number(settings.due_alert_days ?? 3);
   const ex = data.expenses.filter((x) => x.supplier_id === s.id).sort((a, b) => b.expense_date.localeCompare(a.expense_date));
   const pays = data.expense_payments.filter((p) => ex.some((x) => x.id === p.expense_id)).sort((a, b) => b.paid_at.localeCompare(a.paid_at));
@@ -103,19 +103,19 @@ function SupplierAccount({ s, onBack, onEdit }) {
       <div className="row" style={{ marginBottom: 12 }}><button className="btn sm" onClick={onBack}>← كل الموردين</button><h2 style={{ fontSize: 20 }}>{s.name}</h2><Badge kind="gray">{s.kind}</Badge>{s.phone && <a href={'tel:' + s.phone} dir="ltr" className="small">{s.phone}</a>}<span className="sp" />
         <button className="btn" onClick={() => exportXlsx(`حساب-${s.name}`, [{ name: 'كشف الحساب', rows: rows(), widths: [12, 16, 30, 12, 12, 12, 12], boldRows: [ex.length + 1] }, { name: 'الدفعات', rows: payRows(), widths: [12, 12, 12, 24] }, { name: 'الأصناف', rows: itemRows(), widths: [28, 12, 12] }])}>Excel ⬇</button>
         <button className="btn" onClick={() => exportPdf(`كشف حساب: ${s.name}`, [s.kind, s.phone].filter(Boolean).join(' · '), [{ summary: [['إجمالي المشتريات', money(T)], ['المدفوع', money(P)], ['المتبقي', money(R), R > 0 ? 'bad' : 'good']] }, { title: 'المشتريات', rows: rows(), boldRows: [ex.length] }, { title: 'الدفعات', rows: payRows() }])}>PDF ⬇</button>
-        <button className="btn" onClick={() => onEdit(s)}>تعديل المورد</button></div>
+        {!readOnly && <button className="btn" onClick={() => onEdit(s)}>تعديل المورد</button>}</div>
       <div className="grid g3" style={{ marginBottom: 14 }}>
         <div className="kpi"><small>إجمالي المشتريات</small><b>{money(T)}</b></div><div className="kpi"><small>المدفوع</small><b className="ok-t">{money(P)}</b></div>
-        <div className={'kpi' + (R > 0 ? ' hl' : '')}><small>المتبقي له</small><b>{money(R)}</b>{R > 0 && <div><button className="btn sm" style={{ marginTop: 6 }} onClick={() => setPay({ list: open, title: `سداد: ${s.name}` })}>ادفع الباقي / جزء منه</button></div>}</div>
+        <div className={'kpi' + (R > 0 ? ' hl' : '')}><small>المتبقي له</small><b>{money(R)}</b>{R > 0 && !readOnly && <div><button className="btn sm" style={{ marginTop: 6 }} onClick={() => setPay({ list: open, title: `سداد: ${s.name}` })}>ادفع الباقي / جزء منه</button></div>}</div>
       </div>
-      <div className="card tw"><div className="row"><h3 style={{ margin: 0 }}>بيورّد إيه (الأصناف والأسعار)</h3><span className="sp" /><button className="btn sm pri" onClick={() => setItem(null)}>+ صنف</button></div>
+      <div className="card tw"><div className="row"><h3 style={{ margin: 0 }}>بيورّد إيه (الأصناف والأسعار)</h3><span className="sp" />{!readOnly && <button className="btn sm pri" onClick={() => setItem(null)}>+ صنف</button>}</div>
         {items.length === 0 ? <p className="muted small" style={{ marginTop: 8 }}>ضيف الأصناف اللي بيبيعها المورد ده والوحدة (كجم، كرتونة، قطعة… أي وحدة) وسعرها.</p> : <table style={{ marginTop: 8 }}><thead><tr><th>الصنف</th><th>الوحدة</th><th className="num">السعر</th><th>المخزون</th><th /></tr></thead><tbody>
-          {items.map((i) => <tr key={i.id} style={{ opacity: i.active ? 1 : .5 }}><td><b>{i.name}</b>{i.notes && <div className="muted small">{i.notes}</div>}</td><td>{i.unit}</td><td className="num b">{i.price == null ? '—' : money(i.price)}</td><td className="small">{data.materials.find((m) => m.id === i.material_id)?.name || '—'}</td><td><button className="btn sm" onClick={() => setItem(i)}>تعديل</button></td></tr>)}</tbody></table>}</div>
+          {items.map((i) => <tr key={i.id} style={{ opacity: i.active ? 1 : .5 }}><td><b>{i.name}</b>{i.notes && <div className="muted small">{i.notes}</div>}</td><td>{i.unit}</td><td className="num b">{i.price == null ? '—' : money(i.price)}</td><td className="small">{data.materials.find((m) => m.id === i.material_id)?.name || '—'}</td><td>{!readOnly && <button className="btn sm" onClick={() => setItem(i)}>تعديل</button>}</td></tr>)}</tbody></table>}</div>
       {byMat.length > 0 && <div className="card tw"><h3>اللي اشتريناه منه حسب الصنف</h3><table><thead><tr><th>الصنف</th><th className="num">الكمية</th><th className="num">القيمة</th><th className="num">متوسط السعر</th></tr></thead><tbody>
         {byMat.map((x) => { const big = x.mat.unit !== 'pcs'; return <tr key={x.mat.id}><td>{x.mat.name}</td><td className="num b">{fmtQty(x.qty, x.mat.unit)}</td><td className="num">{money(x.amt)}</td><td className="num">{money((x.amt / x.qty) * (big ? 1000 : 1))} / {x.mat.unit === 'g' ? 'كجم' : x.mat.unit === 'ml' ? 'لتر' : 'قطعة'}</td></tr>; })}</tbody></table></div>}
       <div className="card tw"><h3>المشتريات والمستحقات</h3>{ex.length === 0 ? <Empty>مفيش مشتريات من المورد ده</Empty> : <table><thead><tr><th>التاريخ</th><th>البند</th><th>البيان</th><th className="num">الإجمالي</th><th className="num">المدفوع</th><th className="num">المتبقي</th><th>الاستحقاق</th><th /></tr></thead><tbody>
         {ex.map((x) => <tr key={x.id}><td className="small">{dateShort(x.expense_date)}</td><td><Badge>{x.category}</Badge></td><td className="small">{x.description || matLabel(data, x)}</td><td className="num">{money(x.amount)}</td><td className="num ok-t">{money(x.paid_amount)}</td><td className={'num b ' + (x.remaining ? 'bad-t' : '')}>{money(x.remaining)}</td><td>{dueBadge(x, today, days) || (x.paid ? <Badge kind="ok">مدفوع</Badge> : '')}</td>
-          <td>{!x.paid && <button className="btn sm ok" onClick={() => setPay({ list: [x], title: `دفع: ${x.category}` })}>ادفع</button>}</td></tr>)}
+          <td>{!x.paid && !readOnly && <button className="btn sm ok" onClick={() => setPay({ list: [x], title: `دفع: ${x.category}` })}>ادفع</button>}</td></tr>)}
       </tbody></table>}</div>
       {pays.length > 0 && <div className="card tw"><h3>الدفعات</h3><table><tbody>{pays.map((p) => <tr key={p.id}><td className="small">{dateShort(p.paid_at)}</td><td>{PAY_EXP[p.method] || p.method}</td><td className="muted small">{p.note}</td><td className="num b">{money(p.amount)}</td></tr>)}</tbody></table></div>}
       {(s.email || s.address || s.notes) && <div className="note" style={{ marginTop: 12 }}>{s.email && <div dir="ltr" style={{ textAlign: 'start' }}>✉ {s.email}</div>}{s.address && <div>📍 {s.address}</div>}{s.notes && <div>📝 {s.notes}</div>}</div>}
@@ -126,7 +126,7 @@ function SupplierAccount({ s, onBack, onEdit }) {
 }
 
 export default function Suppliers() {
-  const { data, settings } = useApp();
+  const { data, settings, readOnly } = useApp();
   const today = iso(); const days = Number(settings.due_alert_days ?? 3);
   const [q, setQ] = useState(''); const [kind, setKind] = useState(''); const [acc, setAcc] = useState(null); const [form, setForm] = useState(undefined); const [pay, setPay] = useState(null);
   const stats = (s) => { const ex = data.expenses.filter((x) => x.supplier_id === s.id); return { ex, T: ex.reduce((a, x) => a + Number(x.amount), 0), R: ex.reduce((a, x) => a + x.remaining, 0), nd: ex.filter((x) => !x.paid && x.due_date).map((x) => x.due_date).sort()[0], items: data.supplier_items.filter((i) => i.supplier_id === s.id) }; };
@@ -139,7 +139,7 @@ export default function Suppliers() {
     <>
       <div className="top"><h1>الموردين</h1><span className="sp" />
         {!cur && <><button className="btn" onClick={() => exportXlsx('الموردين', [{ name: 'الموردين', rows: table(), widths: [22, 14, 14, 40, 14, 14] }])}>Excel ⬇</button><button className="btn" onClick={() => exportPdf('حسابات الموردين', `${rows.length} مورد`, [{ summary: [['إجمالي المشتريات', money(tot.T)], ['المتبقي للموردين', money(tot.R), tot.R ? 'bad' : 'good'], ['عدد الموردين', rows.length]], rows: table() }])}>PDF ⬇</button></>}
-        <button className="btn pri" onClick={() => setForm(null)}>+ مورد</button></div>
+        {!readOnly && <button className="btn pri" onClick={() => setForm(null)}>+ مورد</button>}</div>
       {cur ? <SupplierAccount s={cur} onBack={() => setAcc(null)} onEdit={setForm} /> : <>
         <div className="grid g3" style={{ marginBottom: 14 }}>
           <div className="kpi"><small>عدد الموردين</small><b>{rows.length}</b></div><div className="kpi"><small>إجمالي المشتريات</small><b>{money(tot.T)}</b></div>
@@ -153,7 +153,7 @@ export default function Suppliers() {
               <td><b>{s.name}</b><div className="muted small" dir="ltr" style={{ textAlign: 'start' }}>{s.phone}</div></td>
               <td><Badge kind="gray">{s.kind}</Badge><div className="muted small">{st.items.slice(0, 3).map((i) => i.name).join('، ')}{st.items.length > 3 ? '…' : ''}</div></td>
               <td className="num">{money(st.T)}</td><td className={'num b ' + (st.R ? 'bad-t' : '')}>{money(st.R)}</td><td>{nd}</td>
-              <td onClick={(e) => e.stopPropagation()}><div className="row" style={{ justifyContent: 'flex-end' }}>{st.R > 0 && <button className="btn sm ok" onClick={() => setPay({ list: st.ex.filter((x) => !x.paid), title: `سداد: ${s.name}` })}>ادفع</button>}<button className="btn sm" onClick={() => setForm(s)}>تعديل</button></div></td></tr>); })}
+              <td onClick={(e) => e.stopPropagation()}><div className="row" style={{ justifyContent: 'flex-end' }}>{st.R > 0 && !readOnly && <button className="btn sm ok" onClick={() => setPay({ list: st.ex.filter((x) => !x.paid), title: `سداد: ${s.name}` })}>ادفع</button>}{!readOnly && <button className="btn sm" onClick={() => setForm(s)}>تعديل</button>}</div></td></tr>); })}
         </tbody></table>}</div></>}
       {form !== undefined && <SupplierForm s={form} onClose={() => setForm(undefined)} />}
       {pay && <PayModal {...pay} onClose={() => setPay(null)} />}

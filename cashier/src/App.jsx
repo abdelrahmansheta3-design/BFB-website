@@ -26,18 +26,18 @@ export const useApp = () => useContext(Ctx);
 
 const PAGES = [
   { id: 'today', ic: '📅', label: 'النهاردة', C: Today },
-  { id: 'orders', ic: '🧾', label: 'الأوردرات', C: Orders, admin: true },
-  { id: 'customers', ic: '👤', label: 'العملاء', C: Customers, admin: true },
+  { id: 'orders', ic: '🧾', label: 'الأوردرات', C: Orders, fin: true },
+  { id: 'customers', ic: '👤', label: 'العملاء', C: Customers, fin: true },
   { id: 'inventory', ic: '📦', label: 'المخزون', C: Inventory },
   { id: 'recipes', ic: '🍱', label: 'البوكسات', C: Recipes },
   { id: 'dayclose', ic: '✍️', label: 'تقفيل اليوم', C: DayClosePage, cashierOnly: true },
   { id: 'closings', ic: '📝', label: 'تقفيل الكاشير', C: Closings, admin: true },
-  { id: 'dues', ic: '💰', label: 'المدفوعات', C: Dues, admin: true },
-  { id: 'suppliers', ic: '🚚', label: 'الموردين', C: Suppliers, admin: true },
-  { id: 'expenses', ic: '💳', label: 'المصاريف والمركبات', C: Expenses, admin: true },
-  { id: 'closing', ic: '🧮', label: 'الإقفال (الربح)', C: Closing, admin: true },
+  { id: 'dues', ic: '💰', label: 'المدفوعات', C: Dues, fin: true },
+  { id: 'suppliers', ic: '🚚', label: 'الموردين', C: Suppliers, fin: true },
+  { id: 'expenses', ic: '💳', label: 'المصاريف والمركبات', C: Expenses, fin: true },
+  { id: 'closing', ic: '🧮', label: 'الإقفال (الربح)', C: Closing, fin: true },
   { id: 'stocktake', ic: '📋', label: 'جرد آخر الشهر', C: Stocktake, admin: true },
-  { id: 'reports', ic: '📈', label: 'التقارير', C: Reports, admin: true },
+  { id: 'reports', ic: '📈', label: 'التقارير', C: Reports, fin: true },
   { id: 'hr', ic: '👥', label: 'الموارد البشرية', C: HR, admin: true },
   { id: 'team', ic: '🔑', label: 'المستخدمين', C: Team, admin: true },
   { id: 'activity', ic: '🕘', label: 'سجل النشاط', C: Activity, admin: true },
@@ -57,6 +57,7 @@ export default function App() {
   const refresh = useCallback(async () => { try { setData(enrich(await api.load())); } catch (e) { flash(e.message, true); } }, [flash]);
 
   useEffect(() => { api.session().then(setUser).catch(() => setUser(null)); }, []);
+  useEffect(() => { if (user) { const first = user.role === 'accountant' ? 'reports' : 'today'; setTabs([{ id: 'page:' + first, kind: 'page', page: first }]); setActive('page:' + first); } }, [user?.id]); // eslint-disable-line
   // الجلسة ١٢ ساعة: بنفحصها كل دقيقة وعند الرجوع للتاب
   useEffect(() => {
     if (!user) return;
@@ -120,7 +121,9 @@ export default function App() {
     const dn = os.filter((o) => o.status === 'delivered').length; const last = (data.day_closings || []).find((c) => c.date === t);
     return !(last && last.expected_count === dn && dn === os.length);
   };
-  const pages = PAGES.filter((p) => (!p.admin || isAdmin) && (!p.cashierOnly || !isAdmin));
+  const role = user.role; const readOnly = role === 'accountant';
+  const allowed = (p) => (p.cashierOnly ? role === 'cashier' : p.fin ? isAdmin || readOnly : p.admin ? isAdmin : !readOnly);
+  const pages = PAGES.filter(allowed);
   const activeTab = tabs.find((t) => t.id === active) || tabs[0];
   const page = activeTab.kind === 'page' ? activeTab.page : null;
   const tabTitle = (t) => {
@@ -129,7 +132,7 @@ export default function App() {
     return o ? `أوردر #${o.order_no}` : 'أوردر جديد';
   };
   const badge = (id) => id === 'inventory' ? alerts.low.length : id === 'dues' ? alerts.dueToday.length + alerts.overdue.length : id === 'suppliers' ? alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length : id === 'closings' ? alerts.closeDiff.length : 0;
-  const ctx = { user, isAdmin, data, settings, refresh, act, flash, alerts, go: openPage, openPage, openOrder, newOrder, closeTab, replaceTab };
+  const ctx = { user, isAdmin, readOnly, data, settings, refresh, act, flash, alerts, go: openPage, openPage, openOrder, newOrder, closeTab, replaceTab };
 
   return (
     <Ctx.Provider value={ctx}>

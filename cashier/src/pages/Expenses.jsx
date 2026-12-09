@@ -175,7 +175,7 @@ function VehicleForm({ v, onClose }) {
 }
 
 export default function Expenses() {
-  const { data, settings, act, openPage } = useApp();
+  const { data, settings, act, openPage, readOnly } = useApp();
   const today = iso(); const days = Number(settings.due_alert_days ?? 3);
   const [tab, setTab] = useState('expenses');
   const [f, setF] = useState({ month: today.slice(0, 7), cat: '', sup: '', veh: '', st: '' });
@@ -190,7 +190,7 @@ export default function Expenses() {
     <>
       <div className="top"><h1>المصاريف والموردين</h1><span className="sp" />
         {tab === 'expenses' && <><button className="btn" onClick={() => exportXlsx(`مصاريف-${f.month || 'الكل'}`, [{ name: 'المصاريف', rows: table(), widths: [12, 16, 16, 28, 20, 14, 12, 12, 12, 12], boldRows: [rows.length + 1] }])}>Excel ⬇</button><button className="btn" onClick={() => exportPdf('كشف المصاريف', f.month || 'كل الفترة', [{ summary: [['إجمالي المصاريف', money(total)], ['المتبقي للموردين', money(unpaid), unpaid ? 'bad' : ''], ['عدد البنود', rows.length]], rows: table(), boldRows: [rows.length] }])}>PDF ⬇</button></>}
-        <button className="btn pri" onClick={() => tab === 'vehicles' ? setVehForm(null) : setForm({})}>+ {tab === 'vehicles' ? 'مركبة' : 'مصروف'}</button></div>
+        {!readOnly && <button className="btn pri" onClick={() => tab === 'vehicles' ? setVehForm(null) : setForm({})}>+ {tab === 'vehicles' ? 'مركبة' : 'مصروف'}</button>}</div>
       {alertsBar(data, today, days, () => openPage('suppliers'))}
       <div className="tabs">{tabs.map(([k, l]) => <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}</button>)}</div>
 
@@ -215,7 +215,7 @@ export default function Expenses() {
             <td className="small">{x.description}{x.material_id && <div className="muted">{matLabel(data, x)}</div>}{x.meta?.platform && <div className="muted">{x.meta.platform}{x.meta.campaign ? ` · ${x.meta.campaign}` : ''}</div>}{x.vehicle_id && <div className="muted">🚐 {veh(x.vehicle_id)?.name}</div>}</td>
             <td className="small">{sup(x.supplier_id)?.name}</td><td className="num b">{money(x.amount)}</td>
             <td className="num">{x.remaining > 0 ? <><b className="bad-t">{money(x.remaining)}</b><div>{dueBadge(x, today, days)}</div></> : <Badge kind="ok">مدفوع</Badge>}</td>
-            <td><div className="row" style={{ justifyContent: 'flex-end' }}>{x.remaining > 0 && <button className="btn sm ok" onClick={() => setPay({ list: [x], title: `دفع: ${x.category}` })}>ادفع</button>}<button className="btn sm" onClick={() => setForm(x)}>تعديل</button></div></td></tr>)}
+            <td><div className="row" style={{ justifyContent: 'flex-end' }}>{x.remaining > 0 && !readOnly && <button className="btn sm ok" onClick={() => setPay({ list: [x], title: `دفع: ${x.category}` })}>ادفع</button>}{!readOnly && <button className="btn sm" onClick={() => setForm(x)}>تعديل</button>}</div></td></tr>)}
         </tbody></table>}</div>
       </>}
 
@@ -223,10 +223,10 @@ export default function Expenses() {
         {data.vehicles.map((v) => { const ex = data.expenses.filter((x) => x.vehicle_id === v.id); const by = {}; ex.forEach((x) => { by[x.category] = (by[x.category] || 0) + Number(x.amount); });
           const running = ex.filter((x) => x.kind !== 'capital').reduce((a, x) => a + Number(x.amount), 0); return (
           <div className="card" key={v.id}>
-            <div className="row"><h3 style={{ margin: 0 }}>🚐 {v.name}</h3>{v.plate && <Badge kind="gray">{v.plate}</Badge>}<span className="sp" /><button className="btn sm" onClick={() => setVehForm(v)}>تعديل</button></div>
+            <div className="row"><h3 style={{ margin: 0 }}>🚐 {v.name}</h3>{v.plate && <Badge kind="gray">{v.plate}</Badge>}<span className="sp" />{!readOnly && <button className="btn sm" onClick={() => setVehForm(v)}>تعديل</button>}</div>
             <p className="muted small" style={{ margin: '6px 0 10px' }}>سعر الشراء: <b>{money(v.purchase_price)}</b> {v.purchase_date && `· ${dateShort(v.purchase_date)}`}</p>
             <table><tbody>{Object.entries(by).map(([k, a]) => <tr key={k}><td>{k}</td><td className="num b">{money(a)}</td></tr>)}</tbody><tfoot><tr><td>مصاريف التشغيل (من غير الشراء)</td><td className="num">{money(running)}</td></tr></tfoot></table>
-            <div className="row" style={{ marginTop: 10 }}>{[['مركبات', 'بنزين'], ['مركبات', 'صيانة عربية'], ['مركبات', 'سالك']].map(([g, c]) => <button key={c} className="btn sm" onClick={() => setForm({ preset: { vehicle_id: v.id, group: g, item: c } })}>+ {c}</button>)}</div>
+            {!readOnly && <div className="row" style={{ marginTop: 10 }}>{[['مركبات', 'بنزين'], ['مركبات', 'صيانة عربية'], ['مركبات', 'سالك']].map(([g, c]) => <button key={c} className="btn sm" onClick={() => setForm({ preset: { vehicle_id: v.id, group: g, item: c } })}>+ {c}</button>)}</div>}
           </div>); })}
       </div>)}
 

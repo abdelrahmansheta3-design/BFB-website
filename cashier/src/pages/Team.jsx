@@ -13,7 +13,7 @@ function Invite({ onClose }) {
       <div className="form">
         <Field label="الإيميل" req full><input type="email" dir="ltr" autoFocus value={f.email} onChange={set('email')} placeholder="name@example.com" /></Field>
         <Field label="الاسم"><input value={f.full_name} onChange={set('full_name')} /></Field>
-        <Field label="الدور"><select value={f.role} onChange={set('role')}><option value="cashier">كاشير</option><option value="manager">مدير</option>{user.role === 'owner' && <option value="owner">مالك</option>}</select></Field>
+        <Field label="الدور"><select value={f.role} onChange={set('role')}><option value="cashier">كاشير</option><option value="accountant">محاسب (يشوف الحسابات بس)</option><option value="manager">مدير</option>{user.role === 'owner' && <option value="owner">مالك</option>}</select></Field>
       </div>
       {exists && <div className="banner warn" style={{ marginTop: 10 }}>الإيميل ده مسجّل بالفعل — غيّر دوره من الجدول.</div>}
       <p className="muted small" style={{ marginTop: 10 }}>مفيش باسورد: الشخص بيفتح النظام ويكتب إيميله، وبيوصله كود على الإيميل. النظام ما بيبعتش دعوة — قوله يدخل بإيميله ده.</p>
@@ -28,7 +28,7 @@ export default function Team() {
   return (
     <>
       <div className="top"><h1>المستخدمين والصلاحيات</h1><span className="sp" /><button className="btn pri" onClick={() => setAdd(true)}>+ مستخدم بالإيميل</button></div>
-      <div className="banner info">🔑 المالك والمدير: كل الصلاحيات. الكاشير: يشوف الأوردرات، يغيّر حالة التحضير، يضيف مخزون، ويقفل يومه — من غير أسعار أو مدفوعات أو مصاريف. الدخول بكود على الإيميل، والجلسة ١٢ ساعة.</div>
+      <div className="banner info">🔑 المالك والمدير: كل الصلاحيات. الكاشير: يشوف الأوردرات، يغيّر حالة التحضير، يضيف مخزون، ويقفل يومه — من غير أسعار أو مدفوعات أو مصاريف. المحاسب: يشوف الحسابات (عملاء، موردين، مصاريف، مبيعات، أرباح) ويصدّرها، من غير أي تعديل ومن غير مرتبات الموظفين. الدخول بكود على الإيميل، والجلسة ١٢ ساعة.</div>
       <div className="card tw"><table><thead><tr><th>الاسم</th><th>الإيميل</th><th>الدور</th><th>الحالة</th><th /></tr></thead><tbody>
         {data.profiles.map((p) => { const lockRole = p.id === user.id || (p.role === 'owner' && user.role !== 'owner'); return (
           <tr key={p.id} style={{ opacity: p.active ? 1 : .5 }}>
