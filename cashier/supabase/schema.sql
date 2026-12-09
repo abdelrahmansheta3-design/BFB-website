@@ -818,3 +818,29 @@ select distinct on (lower(customer_name), lower(coalesce(company,'')), coalesce(
 from public.orders where customer_id is null;
 update public.orders o set customer_id = c.id from public.customers c
 where o.customer_id is null and c.name = o.customer_name and coalesce(c.company,'') = coalesce(o.company,'') and coalesce(c.phone,'') = coalesce(o.customer_phone,'');
+
+-- =====================================================================
+--  دفعة ب: موردين موسّعين + وحدات مفتوحة + مقاسات/خصائص الخامات
+-- =====================================================================
+alter table public.suppliers add column if not exists email   text;
+alter table public.suppliers add column if not exists address text;
+-- suppliers.kind نص حر (من غير check) — النوع بتكتبه بنفسك
+
+alter table public.materials add column if not exists specs jsonb not null default '{}'::jsonb;   -- خصائص حرة: {"المقاس":"8×8 سم","السعة":"200 مل",...}
+alter table public.materials add column if not exists packs jsonb not null default '[]'::jsonb;   -- وحدات شراء حرة: [{"name":"كرتونة","size":24}] (size بوحدة الخامة الأساسية)
+
+create table if not exists public.supplier_items (
+  id          uuid primary key default gen_random_uuid(),
+  supplier_id uuid not null references public.suppliers on delete cascade,
+  name        text not null,
+  material_id uuid references public.materials on delete set null,   -- ربط اختياري بصنف في المخزون
+  unit        text,                                                    -- وحدة البيع: نص حر (كجم، كرتونة، قطعة…)
+  price       numeric(12,2),
+  notes       text,
+  active      boolean not null default true,
+  created_at  timestamptz not null default now()
+);
+create index if not exists supplier_items_sup_idx on public.supplier_items (supplier_id);
+alter table public.supplier_items enable row level security;
+drop policy if exists p_supplier_items_adm on public.supplier_items;
+create policy p_supplier_items_adm on public.supplier_items for all using (public.is_admin()) with check (public.is_admin());

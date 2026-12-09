@@ -18,6 +18,7 @@ import Closings from './pages/Closings.jsx';
 import DayClosePage, { DayCloseModal } from './pages/DayClose.jsx';
 import Stocktake from './pages/Stocktake.jsx';
 import Customers from './pages/Customers.jsx';
+import Suppliers from './pages/Suppliers.jsx';
 import { OrderView } from './pages/Orders.jsx';
 
 const Ctx = createContext(null);
@@ -32,7 +33,8 @@ const PAGES = [
   { id: 'dayclose', ic: '✍️', label: 'تقفيل اليوم', C: DayClosePage, cashierOnly: true },
   { id: 'closings', ic: '📝', label: 'تقفيل الكاشير', C: Closings, admin: true },
   { id: 'dues', ic: '💰', label: 'المدفوعات', C: Dues, admin: true },
-  { id: 'expenses', ic: '💳', label: 'المصاريف والموردين', C: Expenses, admin: true },
+  { id: 'suppliers', ic: '🚚', label: 'الموردين', C: Suppliers, admin: true },
+  { id: 'expenses', ic: '💳', label: 'المصاريف والمركبات', C: Expenses, admin: true },
   { id: 'closing', ic: '🧮', label: 'الإقفال (الربح)', C: Closing, admin: true },
   { id: 'stocktake', ic: '📋', label: 'جرد آخر الشهر', C: Stocktake, admin: true },
   { id: 'reports', ic: '📈', label: 'التقارير', C: Reports, admin: true },
@@ -126,7 +128,7 @@ export default function App() {
     const o = data?.orders.find((x) => x.id === t.orderId);
     return o ? `أوردر #${o.order_no}` : 'أوردر جديد';
   };
-  const badge = (id) => id === 'inventory' ? alerts.low.length : id === 'dues' ? alerts.dueToday.length + alerts.overdue.length : id === 'expenses' ? alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length : id === 'closings' ? alerts.closeDiff.length : 0;
+  const badge = (id) => id === 'inventory' ? alerts.low.length : id === 'dues' ? alerts.dueToday.length + alerts.overdue.length : id === 'suppliers' ? alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length : id === 'closings' ? alerts.closeDiff.length : 0;
   const ctx = { user, isAdmin, data, settings, refresh, act, flash, alerts, go: openPage, openPage, openOrder, newOrder, closeTab, replaceTab };
 
   return (

@@ -13,7 +13,7 @@ export function seedData() {
     pine: M('أناناس', 'g', 12, 1000),
     melon: M('شمام / كنتالوب', 'g', 8, 1000),
     cookies: M('كوكيز', 'pcs', 2.5, 1),
-    toast: M('خبز توست', 'pcs', 0.3, 1),
+    toast: M('خبز توست', 'pcs', 0.3, 1, { packs: [{ name: 'كيس', size: 20 }] }),
     feno: M('رغيف فينو / ساندوتش سمسم طويل', 'pcs', 2.5, 1),
     turkey: M('تركي مدخن / لانشون', 'g', 45, 1000),
     cheese: M('جبنة شرائح', 'g', 40, 1000),
@@ -32,8 +32,8 @@ export function seedData() {
     cream: M('قشطة', 'g', 35.56, 1000),
     samit: M('سميط', 'pcs', 4.49, 1),
     // تغليف (أسعار تقديرية، عدّلها)
-    outer: M('بوكس خارجي', 'pcs', 0, 1, { category: 'packaging' }),
-    c88: M('علبة 8×8 سم', 'pcs', 0, 1, { category: 'packaging' }),
+    outer: M('بوكس خارجي', 'pcs', 0, 1, { category: 'packaging', specs: { 'المقاس': '30×20×6 سم' } }),
+    c88: M('علبة 8×8 سم', 'pcs', 0, 1, { category: 'packaging', specs: { 'المقاس': '8×8 سم', 'السعة': '200 مل' }, packs: [{ name: 'كرتونة', size: 500 }] }),
     bottle: M('زجاجة عصير', 'pcs', 0, 1, { category: 'packaging' }),
     napkin: M('مناديل', 'pcs', 0, 1, { category: 'packaging' }),
   };
@@ -82,6 +82,11 @@ export function seedData() {
   m.cheddar.stock = 1500; m.honey.stock = 2500; m.toast.stock = 20;
   const sup = (name, kind, phone) => ({ id: uid(), name, kind, phone, notes: '', active: true });
   const suppliers = [sup('الفطيم للخضار والفواكه', 'أكل', ''), sup('مصنع الكراتين الذهبي', 'تغليف وكراتين', ''), sup('محطة بنزين الإمارات', 'مركبات', '')];
+  const supplier_items = [
+    { id: uid(), supplier_id: suppliers[0].id, name: 'فراولة', material_id: m.straw.id, unit: 'كجم', price: 24, notes: '', active: true },
+    { id: uid(), supplier_id: suppliers[0].id, name: 'كيوي', material_id: m.kiwi.id, unit: 'كجم', price: 18, notes: '', active: true },
+    { id: uid(), supplier_id: suppliers[1].id, name: 'علبة 8×8 سم', material_id: m.c88.id, unit: 'كرتونة', price: 250, notes: '500 علبة في الكرتونة', active: true },
+  ];
   const van = { id: uid(), name: 'فان التوصيل', plate: 'دبي A 12345', purchase_price: 45000, purchase_date: addDays(today, -90), notes: '', active: true };
   const ex = (days, category, amount, extra = {}) => { const g = groupOf(DEFAULT_GROUPS, category); return { id: uid(), expense_date: addDays(today, days), category, group_name: g?.name, kind: g?.kind || 'opex', description: '', amount, supplier_id: null, vehicle_id: null, order_id: null, material_id: null, qty: null, meta: {}, payment_method: 'cash', due_date: null, reference: '', notes: '', created_at: new Date().toISOString(), ...extra }; };
   const expenses = [
@@ -93,7 +98,7 @@ export function seedData() {
   ];
   const expense_payments = expenses.map((e) => ({ id: uid(), expense_id: e.id, amount: e.payment_method === 'credit' ? 200 : e.amount, method: e.payment_method === 'credit' ? 'transfer' : 'cash', paid_at: e.expense_date, note: '' }));
   return {
-    suppliers, vehicles: [van], expenses, expense_payments, month_locks: [], inventory_counts: [], day_closings: [], staff_invites: [],
+    suppliers, supplier_items, vehicles: [van], expenses, expense_payments, month_locks: [], inventory_counts: [], day_closings: [], staff_invites: [],
     settings: { id: 1, data: {
       reminder_email: '', attribution_options: ['عبدالرحمن', 'سوشيال ميديا', 'المالك'],
       source_options: ['واتساب', 'مكالمة', 'انستجرام', 'تيك توك', 'سناب شات', 'فيسبوك', 'لينكد إن', 'جوجل', 'ترشيح عميل', 'عميل متكرر'],

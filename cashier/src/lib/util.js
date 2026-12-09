@@ -80,3 +80,11 @@ export function customerStats(d, c) {
   const nextDue = (d.dues || []).filter((x) => !x.paid && orders.some((o) => o.id === x.order_id)).map((x) => x.due_date).sort()[0] || '';
   return { orders, billed, sales, paid, remaining: Math.max(Math.round((billed - paid) * 100) / 100, 0), last, nextDue, boxes: orders.reduce((s, o) => s + boxCount(o), 0) };
 }
+
+// وحدات شراء الخامة: الأساسية (جم/كجم، مل/لتر، قطعة) + اللي انت ضفتها (كرتونة، شوال…) — كل واحدة ليها معامل بوحدة الخامة الأساسية
+export function unitOptions(m) {
+  if (!m) return [];
+  const base = m.unit === 'g' ? [{ label: 'كجم', factor: 1000 }, { label: 'جم', factor: 1 }] : m.unit === 'ml' ? [{ label: 'لتر', factor: 1000 }, { label: 'مل', factor: 1 }] : [{ label: 'قطعة', factor: 1 }];
+  return [...base, ...(m.packs || []).map((k) => ({ label: k.name, factor: Number(k.size) || 1, pack: true }))];
+}
+export const specsText = (m) => Object.entries(m.specs || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(' · ');

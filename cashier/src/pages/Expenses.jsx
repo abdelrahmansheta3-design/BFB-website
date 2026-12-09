@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { BIG, PAY_EXP, SUPPLIER_KINDS, addDays, dateShort, fmtQty, getGroups, groupOf, iso, matCostPerUnit, money, num, UNIT } from '../lib/util.js';
+import { PAY_EXP, SUPPLIER_KINDS, addDays, dateShort, fmtQty, getGroups, groupOf, iso, matCostPerUnit, money, num, unitOptions, UNIT } from '../lib/util.js';
+import { PayModal, dueBadge, matLabel } from './Suppliers.jsx';
+import { specsText } from '../lib/util.js';
 import { exportPdf, exportXlsx } from '../lib/exporter.js';
 import { Badge, Empty, Field, Modal } from '../ui.jsx';
 
@@ -39,11 +41,11 @@ function CategoryPicker({ value, onPick }) {
 
 // ---------- مورد جديد من نفس الفورم ----------
 function QuickSupplier({ onDone }) {
-  const { act } = useApp(); const [f, setF] = useState({ name: '', kind: SUPPLIER_KINDS[0] });
+  const { act } = useApp(); const [f, setF] = useState({ name: '', kind: '' });
   return <div className="row" style={{ marginTop: 6 }}>
     <input placeholder="اسم المورد" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} style={{ flex: 1, minWidth: 130 }} />
-    <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} style={{ width: 130 }}>{SUPPLIER_KINDS.map((k) => <option key={k}>{k}</option>)}</select>
-    <button type="button" className="btn sm pri" onClick={async () => { if (!f.name.trim()) return; const r = await act(() => api.saveRow('suppliers', { name: f.name.trim(), kind: f.kind, phone: '', notes: '', active: true }), 'اتضاف المورد ✓'); if (r && r.id) onDone(r.id); else onDone(null); }}>حفظ</button>
+    <input list="qs-kinds" placeholder="بيورّد إيه؟" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} style={{ width: 130 }} /><datalist id="qs-kinds">{SUPPLIER_KINDS.map((k) => <option key={k} value={k} />)}</datalist>
+    <button type="button" className="btn sm pri" onClick={async () => { if (!f.name.trim()) return; const r = await act(() => api.saveRow('suppliers', { name: f.name.trim(), kind: f.kind.trim() || 'أخرى', phone: '', email: '', address: '', notes: '', active: true }), 'اتضاف المورد ✓'); if (r && r.id) onDone(r.id); else onDone(null); }}>حفظ</button>
   </div>;
 }
 
@@ -56,14 +58,16 @@ function ExpenseForm({ e, preset, onClose }) {
   const [cat, setCat] = useState({ group: e?.group_name || g0?.name || preset?.group || '', item: e?.category || preset?.item || '' });
   const grp = groups.find((g) => g.name === cat.group); const form = grp?.form || 'general';
   const [f, setF] = useState(() => e ? { ...e, meta: e.meta || {} } : { expense_date: iso(), amount: '', supplier_id: '', vehicle_id: preset?.vehicle_id || '', order_id: '', material_id: '', description: '', reference: '', notes: '', payment_method: 'cash', due_date: addDays(iso(), 14), meta: {} });
-  const [mq, setMq] = useState(e?.qty ? String(e.qty) : ''); const [big, setBig] = useState(true);
+  const [mq, setMq] = useState(e?.qty ? String(e.qty) : ''); const [unitLabel, setUnitLabel] = useState(''); const [newPack, setNewPack] = useState(null);
   const [dep, setDep] = useState({ amount: '', method: 'cash' });
   const [newSup, setNewSup] = useState(false);
   const set = (k) => (ev) => setF({ ...f, [k]: ev.target.value });
   const credit = f.payment_method === 'credit';
   const mat = data.materials.find((m) => m.id === f.material_id);
-  const bigMeta = mat ? BIG[mat.unit] : null;
-  const qtyBase = mat ? (Number(mq) || 0) * (bigMeta && big && !editing ? bigMeta[1] : 1) : 0;
+  const opts = unitOptions(mat); const u = opts.find((o) => o.label === unitLabel) || opts[0];
+  const qtyBase = mat ? (Number(mq) || 0) * (editing ? 1 : (u?.factor || 1)) : 0;
+  const bigMeta = mat && mat.unit !== 'pcs' ? [mat.unit === 'g' ? 'كجم' : 'لتر', 1000] : null;
+  const supItem = mat && f.supplier_id ? data.supplier_items.find((i) => i.supplier_id === f.supplier_id && i.material_id === mat.id && i.price != null) : null;
   const amount = Number(f.amount) || 0;
   const stockLocked = editing && e.material_id && Number(e.qty) > 0;
   // معاينة التكلفة للخامة
@@ -97,11 +101,18 @@ function ExpenseForm({ e, preset, onClose }) {
 
         {form === 'material' && <>
           <Field label="الصنف (من المخزون) — اختياري لو مش هتربطه" full>
-            <select value={f.material_id || ''} disabled={stockLocked} onChange={set('material_id')}><option value="">— من غير ربط بالمخزون —</option>
-              {['food', 'packaging', 'other'].map((c) => <optgroup key={c} label={c === 'food' ? 'أكل' : c === 'packaging' ? 'تغليف' : 'أخرى'}>{data.materials.filter((m) => m.category === c && (m.active || m.id === f.material_id)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</optgroup>)}</select></Field>
-          {mat && <Field label={`الكمية المشتراة (${bigMeta && big ? bigMeta[0] : UNIT[mat.unit]})`} req>
+            <select value={f.material_id || ''} disabled={stockLocked} onChange={(ev) => { setF({ ...f, material_id: ev.target.value }); setUnitLabel(''); setNewPack(null); }}><option value="">— من غير ربط بالمخزون —</option>
+              {['food', 'packaging', 'other'].map((c) => <optgroup key={c} label={c === 'food' ? 'أكل' : c === 'packaging' ? 'تغليف' : 'أخرى'}>{data.materials.filter((m) => m.category === c && (m.active || m.id === f.material_id)).map((m) => <option key={m.id} value={m.id}>{m.name}{specsText(m) ? ` — ${specsText(m)}` : ''}</option>)}</optgroup>)}</select></Field>
+          {mat && <Field label={`الكمية المشتراة (${stockLocked ? UNIT[mat.unit] : u?.label})`} req>
             <div className="row" style={{ flexWrap: 'nowrap' }}><input type="number" inputMode="decimal" min="0" step="any" value={mq} disabled={stockLocked} onChange={(ev) => setMq(ev.target.value)} />
-              {bigMeta && !stockLocked && <select value={big ? 'b' : 's'} onChange={(ev) => setBig(ev.target.value === 'b')} style={{ width: 90 }}><option value="b">{bigMeta[0]}</option><option value="s">{UNIT[mat.unit]}</option></select>}</div></Field>}
+              {!stockLocked && <select value={u?.label} onChange={(ev) => { if (ev.target.value === '__new__') setNewPack({ name: '', size: '' }); else { setUnitLabel(ev.target.value); setNewPack(null); } }} style={{ width: 120 }}>{opts.map((o) => <option key={o.label} value={o.label}>{o.label}</option>)}<option value="__new__">+ وحدة جديدة…</option></select>}</div>
+            {u?.pack && !stockLocked && <span className="muted" style={{ fontSize: 12 }}>1 {u.label} = {fmtQty(u.factor, mat.unit)} → الكمية = {fmtQty(qtyBase, mat.unit)}</span>}
+            {newPack && <div className="row" style={{ marginTop: 6 }}>
+              <input placeholder="اسم الوحدة (كرتونة، شوال…)" value={newPack.name} onChange={(ev) => setNewPack({ ...newPack, name: ev.target.value })} style={{ flex: 1, minWidth: 120 }} />
+              <input type="number" min="0" step="any" placeholder={`فيها كام ${UNIT[mat.unit]}؟`} value={newPack.size} onChange={(ev) => setNewPack({ ...newPack, size: ev.target.value })} style={{ width: 130 }} />
+              <button type="button" className="btn sm pri" onClick={async () => { const nm = newPack.name.trim(); const sz = Number(newPack.size); if (!nm || !(sz > 0)) return act(async () => { throw new Error('اكتب اسم الوحدة وكام فيها'); }); if (await act(() => api.saveRow('materials', { id: mat.id, packs: [...(mat.packs || []).filter((k) => k.name !== nm), { name: nm, size: sz }] }), 'اتضافت الوحدة ✓')) { setUnitLabel(nm); setNewPack(null); } }}>حفظ</button></div>}
+          </Field>}
+          {supItem && (Number(mq) > 0) && <div className="full small" style={{ marginTop: -6 }}>سعر المورد: <b>{money(supItem.price)}</b> لكل {supItem.unit || 'وحدة'}{supItem.unit === u?.label && <> — <a href="#" onClick={(ev) => { ev.preventDefault(); setF({ ...f, amount: String(Math.round(Number(mq) * Number(supItem.price) * 100) / 100) }); }}>استخدمه ({money(Number(mq) * Number(supItem.price))})</a></>}</div>}
         </>}
         {form === 'vehicle' && <Field label="المركبة" req><select value={f.vehicle_id || ''} onChange={set('vehicle_id')}><option value="">— اختار —</option>{data.vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}{v.plate ? ` — ${v.plate}` : ''}</option>)}</select></Field>}
         {form === 'marketing' && <>
@@ -145,87 +156,6 @@ function ExpenseForm({ e, preset, onClose }) {
   );
 }
 
-// ---------- دفع (مصروف واحد أو كل مستحقات مورد) ----------
-function PayModal({ list, title, onClose }) {
-  const { act } = useApp();
-  const total = list.reduce((s, x) => s + x.remaining, 0);
-  const [amount, setAmount] = useState(String(Math.round(total * 100) / 100)); const [method, setMethod] = useState('transfer'); const [note, setNote] = useState(''); const [date, setDate] = useState(iso());
-  const amt = Number(amount) || 0;
-  const pay = () => act(async () => {
-    if (!(amt > 0)) throw new Error('اكتب المبلغ'); if (amt > total + 0.005) throw new Error(`المبلغ أكبر من المتبقي (${money(total)})`);
-    let rest = amt;
-    for (const x of [...list].sort((a, b) => (a.due_date || a.expense_date).localeCompare(b.due_date || b.expense_date))) { if (rest <= 0.004) break; const p = Math.min(rest, x.remaining); await api.payExpense(x.id, Math.round(p * 100) / 100, method, note, date); rest -= p; }
-  }, 'اتسجّل الدفع ✓').then((ok) => ok && onClose());
-  return (
-    <Modal title={title} onClose={onClose}>
-      <p className="muted" style={{ marginBottom: 10 }}>المتبقي: <b className="bad-t">{money(total)}</b> درهم</p>
-      <div className="form">
-        <Field label="المبلغ اللي هتدفعه" req><input type="number" autoFocus min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ fontSize: 20, fontWeight: 700 }} /></Field>
-        <Field label="الطريقة"><select value={method} onChange={(e) => setMethod(e.target.value)}>{METHODS.map((m) => <option key={m} value={m}>{PAY_EXP[m]}</option>)}</select></Field>
-        <Field label="التاريخ"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-        <Field label="ملاحظة"><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-      </div>
-      <div className="row" style={{ marginTop: 12 }}><button className="btn sm" onClick={() => setAmount(String(Math.round(total * 100) / 100))}>الباقي كله</button><span className="muted small">بعد الدفع هيتبقى {money(Math.max(total - amt, 0))}</span><span className="sp" /><button className="btn pri lg" onClick={pay}>تأكيد الدفع</button></div>
-    </Modal>
-  );
-}
-
-const dueBadge = (e, today, days) => {
-  if (e.paid || !e.due_date) return null;
-  if (e.due_date < today) return <Badge kind="bad">متأخر · {dateShort(e.due_date)}</Badge>;
-  if (e.due_date === today) return <Badge kind="red">ادفع النهاردة</Badge>;
-  if (e.due_date <= addDays(today, days)) return <Badge kind="warn">خلال {Math.round((new Date(e.due_date) - new Date(today)) / 864e5)} يوم</Badge>;
-  return <Badge kind="gray">{dateShort(e.due_date)}</Badge>;
-};
-const matLabel = (data, x) => { const m = data.materials.find((y) => y.id === x.material_id); return m ? `${m.name} · ${fmtQty(x.qty, m.unit)}` : ''; };
-
-// ---------- حساب مورد ----------
-function SupplierAccount({ s, onBack, onEdit }) {
-  const { data, settings } = useApp(); const [pay, setPay] = useState(null);
-  const today = iso(); const days = Number(settings.due_alert_days ?? 3);
-  const ex = data.expenses.filter((x) => x.supplier_id === s.id).sort((a, b) => b.expense_date.localeCompare(a.expense_date));
-  const pays = data.expense_payments.filter((p) => ex.some((x) => x.id === p.expense_id)).sort((a, b) => b.paid_at.localeCompare(a.paid_at));
-  const T = ex.reduce((a, x) => a + Number(x.amount), 0), P = ex.reduce((a, x) => a + x.paid_amount, 0), R = T - P;
-  const open = ex.filter((x) => !x.paid);
-  const rows = () => [['التاريخ', 'البند', 'البيان', 'الإجمالي', 'المدفوع', 'المتبقي', 'الاستحقاق'], ...ex.map((x) => [x.expense_date, x.category, x.description || matLabel(data, x), Number(x.amount), x.paid_amount, x.remaining, x.due_date || '']), ['', '', 'الإجمالي', T, P, R, '']];
-  const payRows = () => [['التاريخ', 'المبلغ', 'الطريقة', 'ملاحظة'], ...pays.map((p) => [p.paid_at, Number(p.amount), PAY_EXP[p.method] || p.method, p.note || ''])];
-  return (
-    <>
-      <div className="row" style={{ marginBottom: 12 }}><button className="btn sm" onClick={onBack}>← كل الموردين</button><h2 style={{ fontSize: 20 }}>{s.name}</h2><Badge kind="gray">{s.kind}</Badge>{s.phone && <span dir="ltr" className="muted small">{s.phone}</span>}<span className="sp" />
-        <button className="btn" onClick={() => exportXlsx(`حساب-${s.name}`, [{ name: 'كشف الحساب', rows: rows(), widths: [12, 16, 30, 12, 12, 12, 12], boldRows: [ex.length + 1] }, { name: 'الدفعات', rows: payRows(), widths: [12, 12, 12, 24] }])}>Excel ⬇</button>
-        <button className="btn" onClick={() => exportPdf(`كشف حساب: ${s.name}`, s.kind, [{ summary: [['إجمالي المشتريات', money(T)], ['المدفوع', money(P)], ['المتبقي', money(R), R > 0 ? 'bad' : 'good']] }, { title: 'المشتريات', rows: rows(), boldRows: [ex.length] }, { title: 'الدفعات', rows: payRows() }])}>PDF ⬇</button>
-        <button className="btn" onClick={() => onEdit(s)}>تعديل المورد</button></div>
-      <div className="grid g3" style={{ marginBottom: 14 }}>
-        <div className="kpi"><small>إجمالي المشتريات</small><b>{money(T)}</b></div><div className="kpi"><small>المدفوع</small><b className="ok-t">{money(P)}</b></div>
-        <div className={'kpi' + (R > 0 ? ' hl' : '')}><small>المتبقي له</small><b>{money(R)}</b>{R > 0 && <div><button className="btn sm" style={{ marginTop: 6 }} onClick={() => setPay({ list: open, title: `سداد: ${s.name}` })}>ادفع الباقي / جزء منه</button></div>}</div>
-      </div>
-      <div className="card tw"><h3>المشتريات</h3>{ex.length === 0 ? <Empty>مفيش مشتريات من المورد ده</Empty> : <table><thead><tr><th>التاريخ</th><th>البند</th><th>البيان</th><th className="num">الإجمالي</th><th className="num">المدفوع</th><th className="num">المتبقي</th><th>الاستحقاق</th><th /></tr></thead><tbody>
-        {ex.map((x) => <tr key={x.id}><td className="small">{dateShort(x.expense_date)}</td><td><Badge>{x.category}</Badge></td><td className="small">{x.description || matLabel(data, x)}</td><td className="num">{money(x.amount)}</td><td className="num ok-t">{money(x.paid_amount)}</td><td className={'num b ' + (x.remaining ? 'bad-t' : '')}>{money(x.remaining)}</td><td>{dueBadge(x, today, days) || (x.paid ? <Badge kind="ok">مدفوع</Badge> : '')}</td>
-          <td>{!x.paid && <button className="btn sm ok" onClick={() => setPay({ list: [x], title: `دفع: ${x.category}` })}>ادفع</button>}</td></tr>)}
-      </tbody></table>}</div>
-      {pays.length > 0 && <div className="card tw"><h3>الدفعات</h3><table><tbody>{pays.map((p) => <tr key={p.id}><td className="small">{dateShort(p.paid_at)}</td><td>{PAY_EXP[p.method] || p.method}</td><td className="muted small">{p.note}</td><td className="num b">{money(p.amount)}</td></tr>)}</tbody></table></div>}
-      {pay && <PayModal {...pay} onClose={() => setPay(null)} />}
-    </>
-  );
-}
-
-function SupplierForm({ s, onClose }) {
-  const { act } = useApp(); const [f, setF] = useState(s || { name: '', kind: SUPPLIER_KINDS[0], phone: '', notes: '', active: true });
-  const set = (k) => (ev) => setF({ ...f, [k]: ev.target.value });
-  return (
-    <Modal title={s ? 'تعديل مورد' : 'مورد جديد'} onClose={onClose}>
-      <div className="form">
-        <Field label="اسم المورد" req full><input value={f.name} onChange={set('name')} autoFocus /></Field>
-        <Field label="النوع"><select value={f.kind} onChange={set('kind')}>{[...new Set([...SUPPLIER_KINDS, f.kind])].map((k) => <option key={k}>{k}</option>)}</select></Field>
-        <Field label="الموبايل"><input dir="ltr" value={f.phone || ''} onChange={set('phone')} /></Field>
-        <Field label="ملاحظات" full><textarea value={f.notes || ''} onChange={set('notes')} /></Field>
-        <Field label="الحالة"><select value={f.active ? '1' : '0'} onChange={(ev) => setF({ ...f, active: ev.target.value === '1' })}><option value="1">شغّال</option><option value="0">متوقف</option></select></Field>
-      </div>
-      <div className="row" style={{ marginTop: 16 }}><span className="sp" /><button className="btn pri lg" onClick={async () => { if (!f.name.trim()) return act(async () => { throw new Error('اكتب الاسم'); }); const { created_at, ...row } = f; if (await act(() => api.saveRow('suppliers', row), 'اتحفظ ✓')) onClose(); }}>حفظ</button></div>
-    </Modal>
-  );
-}
-
 function VehicleForm({ v, onClose }) {
   const { act } = useApp(); const [f, setF] = useState(v || { name: '', plate: '', purchase_price: '', purchase_date: iso(), notes: '', active: true });
   const set = (k) => (ev) => setF({ ...f, [k]: ev.target.value });
@@ -245,26 +175,24 @@ function VehicleForm({ v, onClose }) {
 }
 
 export default function Expenses() {
-  const { data, settings, act } = useApp();
+  const { data, settings, act, openPage } = useApp();
   const today = iso(); const days = Number(settings.due_alert_days ?? 3);
-  const [tab, setTab] = useState('expenses'); const [acc, setAcc] = useState(null);
+  const [tab, setTab] = useState('expenses');
   const [f, setF] = useState({ month: today.slice(0, 7), cat: '', sup: '', veh: '', st: '' });
-  const [form, setForm] = useState(undefined); const [supForm, setSupForm] = useState(undefined); const [vehForm, setVehForm] = useState(undefined); const [pay, setPay] = useState(null);
+  const [form, setForm] = useState(undefined); const [vehForm, setVehForm] = useState(undefined); const [pay, setPay] = useState(null);
   const sup = (id) => data.suppliers.find((s) => s.id === id); const veh = (id) => data.vehicles.find((v) => v.id === id);
   const groups = getGroups(settings); const allItems = [...new Set([...groups.flatMap((g) => g.items), ...data.expenses.map((x) => x.category)])];
   const rows = useMemo(() => data.expenses.filter((x) => (!f.month || x.expense_date.slice(0, 7) === f.month) && (!f.cat || x.category === f.cat) && (!f.sup || x.supplier_id === f.sup) && (!f.veh || x.vehicle_id === f.veh) && (!f.st || (f.st === 'paid' ? x.paid : !x.paid))).sort((a, b) => b.expense_date.localeCompare(a.expense_date)), [data, f]);
   const total = rows.reduce((s, x) => s + Number(x.amount), 0); const unpaid = rows.reduce((s, x) => s + x.remaining, 0);
   const table = () => [['التاريخ', 'المجموعة', 'البند', 'البيان', 'المورد', 'المركبة', 'الإجمالي', 'المدفوع', 'المتبقي', 'الاستحقاق'], ...rows.map((x) => [x.expense_date, x.group_name || '', x.category, x.description || matLabel(data, x), sup(x.supplier_id)?.name || '', veh(x.vehicle_id)?.name || '', Number(x.amount), x.paid_amount, x.remaining, x.due_date || '']), ['', '', '', '', '', 'الإجمالي', total, total - unpaid, unpaid, '']];
-  const tabs = [['expenses', 'المصاريف'], ['suppliers', 'الموردين'], ['vehicles', 'المركبات']];
-  const supStats = (s) => { const ex = data.expenses.filter((x) => x.supplier_id === s.id); const T = ex.reduce((a, x) => a + Number(x.amount), 0); const R = ex.reduce((a, x) => a + x.remaining, 0); const nd = ex.filter((x) => !x.paid && x.due_date).map((x) => x.due_date).sort()[0]; return { T, R, nd, ex }; };
-  const curAcc = acc && data.suppliers.find((s) => s.id === acc);
+  const tabs = [['expenses', 'المصاريف'], ['vehicles', 'المركبات']];
   return (
     <>
       <div className="top"><h1>المصاريف والموردين</h1><span className="sp" />
         {tab === 'expenses' && <><button className="btn" onClick={() => exportXlsx(`مصاريف-${f.month || 'الكل'}`, [{ name: 'المصاريف', rows: table(), widths: [12, 16, 16, 28, 20, 14, 12, 12, 12, 12], boldRows: [rows.length + 1] }])}>Excel ⬇</button><button className="btn" onClick={() => exportPdf('كشف المصاريف', f.month || 'كل الفترة', [{ summary: [['إجمالي المصاريف', money(total)], ['المتبقي للموردين', money(unpaid), unpaid ? 'bad' : ''], ['عدد البنود', rows.length]], rows: table(), boldRows: [rows.length] }])}>PDF ⬇</button></>}
-        <button className="btn pri" onClick={() => tab === 'suppliers' ? setSupForm(null) : tab === 'vehicles' ? setVehForm(null) : setForm({})}>+ {tab === 'suppliers' ? 'مورد' : tab === 'vehicles' ? 'مركبة' : 'مصروف'}</button></div>
-      {alertsBar(data, today, days, (id) => { setTab('suppliers'); setAcc(id); })}
-      <div className="tabs">{tabs.map(([k, l]) => <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => { setTab(k); setAcc(null); }}>{l}</button>)}</div>
+        <button className="btn pri" onClick={() => tab === 'vehicles' ? setVehForm(null) : setForm({})}>+ {tab === 'vehicles' ? 'مركبة' : 'مصروف'}</button></div>
+      {alertsBar(data, today, days, () => openPage('suppliers'))}
+      <div className="tabs">{tabs.map(([k, l]) => <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}</button>)}</div>
 
       {tab === 'expenses' && <>
         <div className="grid g3" style={{ marginBottom: 14 }}>
@@ -291,13 +219,6 @@ export default function Expenses() {
         </tbody></table>}</div>
       </>}
 
-      {tab === 'suppliers' && (curAcc ? <SupplierAccount s={curAcc} onBack={() => setAcc(null)} onEdit={setSupForm} /> : <div className="card tw">{data.suppliers.length === 0 ? <Empty>ضيف أول مورد</Empty> : <table><thead><tr><th>المورد</th><th>النوع</th><th className="num">إجمالي المشتريات</th><th className="num">المتبقي له</th><th>أقرب استحقاق</th><th /></tr></thead><tbody>
-        {data.suppliers.map((s) => { const st = supStats(s); const nd = st.nd && st.R > 0 ? dueBadge({ paid: false, due_date: st.nd }, today, days) : null; return (
-          <tr key={s.id} style={{ opacity: s.active ? 1 : .5, cursor: 'pointer' }} onClick={() => setAcc(s.id)}><td><b>{s.name}</b><div className="muted small" dir="ltr" style={{ textAlign: 'start' }}>{s.phone}</div></td><td><Badge kind="gray">{s.kind}</Badge></td>
-            <td className="num">{money(st.T)}</td><td className={'num b ' + (st.R ? 'bad-t' : '')}>{money(st.R)}</td><td>{nd}</td>
-            <td onClick={(e) => e.stopPropagation()}><div className="row" style={{ justifyContent: 'flex-end' }}>{st.R > 0 && <button className="btn sm ok" onClick={() => setPay({ list: st.ex.filter((x) => !x.paid), title: `سداد: ${s.name}` })}>ادفع</button>}<button className="btn sm" onClick={() => setAcc(s.id)}>حساب المورد</button><button className="btn sm" onClick={() => setSupForm(s)}>تعديل</button></div></td></tr>); })}
-      </tbody></table>}</div>)}
-
       {tab === 'vehicles' && (data.vehicles.length === 0 ? <div className="card"><Empty>ضيف أول مركبة وسجّل عليها البنزين والصيانة</Empty></div> : <div className="grid g2">
         {data.vehicles.map((v) => { const ex = data.expenses.filter((x) => x.vehicle_id === v.id); const by = {}; ex.forEach((x) => { by[x.category] = (by[x.category] || 0) + Number(x.amount); });
           const running = ex.filter((x) => x.kind !== 'capital').reduce((a, x) => a + Number(x.amount), 0); return (
@@ -310,7 +231,6 @@ export default function Expenses() {
       </div>)}
 
       {form !== undefined && <ExpenseForm e={form?.id ? form : null} preset={form?.preset} onClose={() => setForm(undefined)} />}
-      {supForm !== undefined && <SupplierForm s={supForm} onClose={() => setSupForm(undefined)} />}
       {vehForm !== undefined && <VehicleForm v={vehForm} onClose={() => setVehForm(undefined)} />}
       {pay && <PayModal {...pay} onClose={() => setPay(null)} />}
     </>

@@ -10,7 +10,7 @@ let otp = null;
 const load = () => { if (!db) { try { db = JSON.parse(ls.get(KEY)); } catch { /* */ } } if (!db) { db = seedData(); save(); } migrate(db); return db; };
 const OLD_ITEM = { 'خامات أكل': 'أكل', 'مشروبات': 'مياه', 'تغليف وكراتين': 'كراتين', 'صيانة مركبات': 'صيانة عربية', 'تأمين وترخيص مركبات': 'تأمين وترخيص', 'توصيل ونقل': 'توصيل ونقل', 'تسويق وإعلانات': 'سوشيال ميديا' };
 function migrate(d) {
-  ['suppliers', 'vehicles', 'expenses', 'expense_payments', 'month_locks', 'inventory_counts', 'day_closings', 'staff_invites', 'customers'].forEach((k) => { d[k] ||= []; });
+  ['suppliers', 'vehicles', 'expenses', 'expense_payments', 'month_locks', 'inventory_counts', 'day_closings', 'staff_invites', 'customers', 'supplier_items'].forEach((k) => { d[k] ||= []; });
   if (!d.customers.length || d.orders.some((o) => !o.customer_id)) d.orders.forEach((o) => {
     if (o.customer_id) return; const key = (c) => `${c.name}|${c.company || ''}|${c.phone || ''}`;
     let c = d.customers.find((x) => key(x) === `${o.customer_name}|${o.company || ''}|${o.customer_phone || ''}`);
@@ -18,6 +18,7 @@ function migrate(d) {
     o.customer_id = c.id;
   });
   d.profiles.forEach((p) => { if (!p.email) p.email = `${p.username}@bfb.demo`; });
+  d.materials.forEach((m) => { m.specs ||= {}; m.packs ||= []; });
   d.materials.forEach((m) => { if (m.avg_cost == null) { m.avg_cost = (Number(m.purchase_price) || 0) / (Number(m.price_per) || 1); m.last_cost = m.avg_cost; } });
   d.settings.data.expense_groups ||= DEFAULT_GROUPS; d.settings.data.due_alert_days ??= 3;
   const groups = d.settings.data.expense_groups;
@@ -82,7 +83,7 @@ export const local = {
   async load() {
     const d = load(); const admin = isAdmin();
     const out = { day_closings: d.day_closings.filter((c) => admin || c.user_id === me()?.id), settings: d.settings, boxes: d.boxes, box_items: d.box_items, materials: d.materials, orders: d.orders, stock_movements: d.stock_movements.slice(0, 300) };
-    if (admin) Object.assign(out, { customers: d.customers, staff_invites: d.staff_invites, payments: d.payments, dues: d.dues, employees: d.employees, hr_adjustments: d.hr_adjustments, suppliers: d.suppliers, vehicles: d.vehicles, expenses: d.expenses, expense_payments: d.expense_payments, month_locks: d.month_locks, inventory_counts: d.inventory_counts, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300) });
+    if (admin) Object.assign(out, { supplier_items: d.supplier_items, customers: d.customers, staff_invites: d.staff_invites, payments: d.payments, dues: d.dues, employees: d.employees, hr_adjustments: d.hr_adjustments, suppliers: d.suppliers, vehicles: d.vehicles, expenses: d.expenses, expense_payments: d.expense_payments, month_locks: d.month_locks, inventory_counts: d.inventory_counts, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300) });
     return JSON.parse(JSON.stringify(out));
   },
   async saveRow(table, row) {
