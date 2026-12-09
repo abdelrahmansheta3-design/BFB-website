@@ -48,7 +48,7 @@ export const remote = {
     };
     if (admin) Object.assign(jobs, {
       payments: sel('payments').then(ok), dues: sel('dues').order('due_date').then(ok), employees: sel('employees').order('created_at').then(ok),
-      hr_adjustments: sel('hr_adjustments').then(ok), staff_invites: sel('staff_invites').order('created_at', { ascending: false }).then(ok), expense_payments: sel('expense_payments').then(ok), month_locks: sel('month_locks').then(ok), inventory_counts: sel('inventory_counts').then(ok), suppliers: sel('suppliers').order('name').then(ok), vehicles: sel('vehicles').order('created_at').then(ok), expenses: sel('expenses').order('expense_date', { ascending: false }).limit(3000).then(ok), profiles: sel('profiles').order('created_at').then(ok),
+      hr_adjustments: sel('hr_adjustments').then(ok), customers: sel('customers').order('name').then(ok), staff_invites: sel('staff_invites').order('created_at', { ascending: false }).then(ok), expense_payments: sel('expense_payments').then(ok), month_locks: sel('month_locks').then(ok), inventory_counts: sel('inventory_counts').then(ok), suppliers: sel('suppliers').order('name').then(ok), vehicles: sel('vehicles').order('created_at').then(ok), expenses: sel('expenses').order('expense_date', { ascending: false }).limit(3000).then(ok), profiles: sel('profiles').order('created_at').then(ok),
       activity_log: sel('activity_log').order('created_at', { ascending: false }).limit(300).then(ok),
     });
     const keys = Object.keys(jobs); const vals = await Promise.all(Object.values(jobs));

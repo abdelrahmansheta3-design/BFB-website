@@ -312,10 +312,10 @@ begin
 
   if v_id is null then
     v_new := true;
-    insert into orders (customer_name, company, customer_phone, receiver_name, receiver_phone,
+    insert into orders (customer_id, customer_name, company, customer_phone, receiver_name, receiver_phone,
                         address, map_link, delivery_date, delivery_time, channel, source,
                         attributed_to, notes, payment_method, subtotal, discount, total, created_by)
-    values (p_order->>'customer_name', p_order->>'company', p_order->>'customer_phone',
+    values (nullif(p_order->>'customer_id','')::uuid, p_order->>'customer_name', p_order->>'company', p_order->>'customer_phone',
             p_order->>'receiver_name', p_order->>'receiver_phone', p_order->>'address',
             p_order->>'map_link', (p_order->>'delivery_date')::date,
             nullif(p_order->>'delivery_time','')::time, p_order->>'channel', p_order->>'source',
@@ -327,6 +327,7 @@ begin
     select stock_consumed into v_consumed from orders where id = v_id for update;
     if v_consumed then perform public._order_stock(v_id, 1); end if;  -- رجّع القديم
     update orders set
+      customer_id = coalesce(nullif(p_order->>'customer_id','')::uuid, customer_id),
       customer_name = p_order->>'customer_name', company = p_order->>'company',
       customer_phone = p_order->>'customer_phone', receiver_name = p_order->>'receiver_name',
       receiver_phone = p_order->>'receiver_phone', address = p_order->>'address',
@@ -786,3 +787,34 @@ drop policy if exists p_profiles_upd on public.profiles;
 create policy p_profiles_upd on public.profiles for update
   using (public.is_admin() and (role <> 'owner' or public.my_role() = 'owner'))
   with check (public.is_admin() and (role <> 'owner' or public.my_role() = 'owner'));
+
+-- =====================================================================
+--  دفعة أ: حساب العملاء (بيانات العميل بتتحط مرة وبتتربط بأوردراته)
+-- =====================================================================
+create table if not exists public.customers (
+  id            uuid primary key default gen_random_uuid(),
+  name          text not null,
+  company       text,
+  title         text,              -- المسمى الوظيفي (مدير مشتريات...)
+  phone         text,
+  email         text,
+  address       text,
+  notes         text,
+  credit_limit  numeric(12,2),     -- حد الكريديت (اختياري)
+  active        boolean not null default true,
+  created_at    timestamptz not null default now()
+);
+create index if not exists customers_phone_idx on public.customers (phone);
+alter table public.orders add column if not exists customer_id uuid references public.customers on delete set null;
+create index if not exists orders_customer_idx on public.orders (customer_id);
+
+alter table public.customers enable row level security;
+drop policy if exists p_customers_adm on public.customers;
+create policy p_customers_adm on public.customers for all using (public.is_admin()) with check (public.is_admin());
+
+-- الأوردرات القديمة: نعمل عميل لكل (اسم + شركة + تليفون) ونربطهم (بيتنفذ مرة وبعدين ما بيعملش حاجة)
+insert into public.customers (name, company, phone)
+select distinct on (lower(customer_name), lower(coalesce(company,'')), coalesce(customer_phone,'')) customer_name, nullif(company,''), nullif(customer_phone,'')
+from public.orders where customer_id is null;
+update public.orders o set customer_id = c.id from public.customers c
+where o.customer_id is null and c.name = o.customer_name and coalesce(c.company,'') = coalesce(o.company,'') and coalesce(c.phone,'') = coalesce(o.customer_phone,'');

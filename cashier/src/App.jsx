@@ -17,6 +17,7 @@ import Closing from './pages/Closing.jsx';
 import Closings from './pages/Closings.jsx';
 import DayClosePage, { DayCloseModal } from './pages/DayClose.jsx';
 import Stocktake from './pages/Stocktake.jsx';
+import Customers from './pages/Customers.jsx';
 import { OrderView } from './pages/Orders.jsx';
 
 const Ctx = createContext(null);
@@ -25,6 +26,7 @@ export const useApp = () => useContext(Ctx);
 const PAGES = [
   { id: 'today', ic: '📅', label: 'النهاردة', C: Today },
   { id: 'orders', ic: '🧾', label: 'الأوردرات', C: Orders, admin: true },
+  { id: 'customers', ic: '👤', label: 'العملاء', C: Customers, admin: true },
   { id: 'inventory', ic: '📦', label: 'المخزون', C: Inventory },
   { id: 'recipes', ic: '🍱', label: 'البوكسات', C: Recipes },
   { id: 'dayclose', ic: '✍️', label: 'تقفيل اليوم', C: DayClosePage, cashierOnly: true },

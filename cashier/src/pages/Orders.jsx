@@ -1,16 +1,41 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { DEFAULT_PACKAGES, addDays, boxCount, dateShort, iso, money, paidOf, PAY, STATUS, timeOnly } from '../lib/util.js';
+import { DEFAULT_PACKAGES, customerStats, addDays, boxCount, dateShort, iso, money, paidOf, PAY, STATUS, timeOnly } from '../lib/util.js';
 import { Badge, Empty, Field, Modal } from '../ui.jsx';
 import LabelsModal from './Labels.jsx';
+import { CustomerForm } from './Customers.jsx';
 import { qrKind } from '../lib/labels.js';
 
 const blank = (s) => ({
-  customer_name: '', company: '', customer_phone: '', receiver_name: '', receiver_phone: '', address: '', map_link: '',
+  customer_id: '', customer_name: '', company: '', customer_phone: '', receiver_name: '', receiver_phone: '', address: '', map_link: '',
   delivery_date: addDays(iso(), 2), delivery_time: '09:00', channel: 'واتساب', source: s.source_options?.[0] || '',
   attributed_to: s.attribution_options?.[0] || '', notes: '', discount: 0, payment_method: 'cash',
 });
+
+function CustomerPicker({ f, setF }) {
+  const { data } = useApp(); const [q, setQ] = useState(''); const [open, setOpen] = useState(false); const [nc, setNc] = useState(false);
+  const cur = data.customers.find((c) => c.id === f.customer_id);
+  const list = data.customers.filter((c) => c.active && (!q.trim() || `${c.name} ${c.company || ''} ${c.phone || ''}`.includes(q.trim()))).slice(0, 8);
+  const pick = (c) => { setF((x) => ({ ...x, customer_id: c.id, customer_name: c.name, company: c.company || '', customer_phone: c.phone || '', address: x.address || c.address || '' })); setOpen(false); setQ(''); };
+  const st = cur ? customerStats(data, cur) : null;
+  const over = cur && cur.credit_limit != null && cur.credit_limit !== '' && st.remaining > Number(cur.credit_limit);
+  return (
+    <div className="full">
+      <div className="muted small" style={{ marginBottom: 6 }}>العميل (من حساب العملاء)</div>
+      {cur ? <div className="row card" style={{ padding: 12, boxShadow: 'none', background: 'var(--cream)' }}>
+        <div><b>{cur.company || cur.name}</b><div className="muted small">{cur.company ? cur.name : ''}{cur.title ? ` · ${cur.title}` : ''}{cur.phone ? ` · ${cur.phone}` : ''}</div></div><span className="sp" />
+        <div className="small">{st.remaining > 0 ? <>عليه باقي <b className="bad-t">{money(st.remaining)}</b></> : <span className="ok-t">حسابه صافي ✓</span>} {over && <Badge kind="red">فوق حد الكريديت</Badge>}</div>
+        <button type="button" className="btn sm" onClick={() => setF((x) => ({ ...x, customer_id: '' }))}>تغيير</button></div>
+      : <div className="picker"><input placeholder="🔍 دوّر على عميل بالاسم أو الشركة أو التليفون… (أو اكتب بياناته تحت وهيتحفظ كعميل جديد)" value={q} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }} />
+        {open && <><div className="pback" onClick={() => setOpen(false)} /><div className="panel">
+          {list.map((c) => <button type="button" key={c.id} className="pbtn" style={{ border: 0 }} onClick={() => pick(c)}><span><b>{c.company || c.name}</b> <span className="muted small">{c.company ? c.name : ''} {c.phone || ''}</span></span></button>)}
+          {list.length === 0 && <div className="muted small" style={{ padding: 8 }}>مفيش عميل بالاسم ده</div>}
+          <div className="addrow"><button type="button" className="btn sm pri" onClick={() => { setNc(true); setOpen(false); }}>+ عميل جديد{q ? ` "${q}"` : ''}</button></div></div></>}</div>}
+      {nc && <CustomerForm preset={{ name: q }} onClose={() => setNc(false)} onSaved={(r) => r && r.id && pick(r)} />}
+    </div>
+  );
+}
 
 export function OrderView({ tabId, orderId }) {
   const { data, settings, act, user, closeTab, replaceTab } = useApp();
@@ -37,6 +62,11 @@ export function OrderView({ tabId, orderId }) {
     const clean = items.filter((i) => i.box_id && Number(i.qty) > 0).map((i) => ({ ...i, qty: Number(i.qty), unit_price: Number(i.unit_price) || 0 }));
     const ok = await act(async () => {
       const o = { ...f, discount: Number(f.discount) || 0 }; delete o.order_items;
+      if (!o.customer_id && o.customer_name.trim()) {          // مفيش عميل مختار: نلاقيه بالتليفون/الاسم أو نعمله تلقائي
+        const ph = (o.customer_phone || '').trim();
+        const found = data.customers.find((c) => (ph && (c.phone || '').trim() === ph) || (c.name === o.customer_name.trim() && (c.company || '') === (o.company || '')));
+        o.customer_id = found?.id || (await api.saveRow('customers', { name: o.customer_name.trim(), company: o.company || '', title: '', phone: ph, email: '', address: o.address || '', notes: '', credit_limit: null, active: true }))?.id || '';
+      }
       const id = await api.saveOrder(o, clean);
       if (isNew) {
         const today = iso();
@@ -61,6 +91,7 @@ export function OrderView({ tabId, orderId }) {
       {!isNew && <div className="tabs"><button className={'tab' + (tab === 'details' ? ' on' : '')} onClick={() => setTab('details')}>التفاصيل</button><button className={'tab' + (tab === 'pay' ? ' on' : '')} onClick={() => setTab('pay')}>الدفع</button></div>}
       {tab === 'details' && <>
         <div className="form">
+          <CustomerPicker f={f} setF={setF} />
           <Field label="اسم العميل" req><input value={f.customer_name} onChange={set('customer_name')} /></Field>
           <Field label="الشركة"><input value={f.company || ''} onChange={set('company')} /></Field>
           <Field label="رقم العميل"><input dir="ltr" value={f.customer_phone || ''} onChange={set('customer_phone')} /></Field>

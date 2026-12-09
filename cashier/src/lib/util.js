@@ -70,3 +70,13 @@ export function enrich(d) {
 export const addMonths = (m, n) => { const d = new Date(m + '-15T12:00:00'); d.setMonth(d.getMonth() + n); return iso(d).slice(0, 7); };
 // وحدة القياس الكبيرة (كجم / لتر) ومعاملها
 export const BIG = { g: ['كجم', 1000], ml: ['لتر', 1000] };
+
+// حساب العميل: الأوردرات غير الملغية (المطلوب) − الدفعات (المحصّل) = المتبقي
+export function customerStats(d, c) {
+  const orders = d.orders.filter((o) => o.customer_id === c.id && o.status !== 'cancelled');
+  const paid = orders.reduce((s, o) => s + paidOf(d, o.id), 0); const billed = orders.reduce((s, o) => s + Number(o.total), 0);
+  const sales = orders.filter((o) => o.status === 'delivered').reduce((s, o) => s + Number(o.total), 0);
+  const last = orders.map((o) => o.delivery_date).sort().pop() || '';
+  const nextDue = (d.dues || []).filter((x) => !x.paid && orders.some((o) => o.id === x.order_id)).map((x) => x.due_date).sort()[0] || '';
+  return { orders, billed, sales, paid, remaining: Math.max(Math.round((billed - paid) * 100) / 100, 0), last, nextDue, boxes: orders.reduce((s, o) => s + boxCount(o), 0) };
+}
