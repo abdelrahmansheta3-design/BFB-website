@@ -168,7 +168,7 @@ function VehicleForm({ v, onClose }) {
         <Field label="تاريخ الشراء"><input type="date" value={f.purchase_date || ''} onChange={set('purchase_date')} /></Field>
         <Field label="ملاحظات" full><input value={f.notes || ''} onChange={set('notes')} /></Field>
       </div>
-      <p className="muted small" style={{ marginTop: 8 }}>سعر الشراء أصل — مش بيتحسب في الإقفال إلا لو اخترته بنفسك. لو عايز تسجّل عملية الشراء نفسها، ضيف مصروف "شراء مركبة".</p>
+      <p className="muted small" style={{ marginTop: 8 }}>سعر الشراء أصل — مش بيتحسب في الأرباح والخسائر إلا لو اخترته بنفسك. لو عايز تسجّل عملية الشراء نفسها، ضيف مصروف "شراء مركبة".</p>
       <div className="row" style={{ marginTop: 12 }}><span className="sp" /><button className="btn pri lg" onClick={async () => { if (!f.name.trim()) return act(async () => { throw new Error('اكتب الاسم'); }); const { created_at, ...row } = f; if (await act(() => api.saveRow('vehicles', { ...row, purchase_price: Number(f.purchase_price) || 0, purchase_date: f.purchase_date || null }), 'اتحفظ ✓')) onClose(); }}>حفظ</button></div>
     </Modal>
   );

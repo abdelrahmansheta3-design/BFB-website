@@ -4,7 +4,7 @@ import { api } from '../lib/api.js';
 import { BIG, addMonths, fmtQty, iso, matCostPerUnit, money, num, UNIT } from '../lib/util.js';
 import { Badge } from '../ui.jsx';
 
-// جرد آخر الشهر: بتعدّ كل خامة وتحفظ. بيتحسب منه مخزون آخر الشهر (ومخزون أول الشهر اللي بعده) في الإقفال.
+// جرد آخر الشهر: بتعدّ كل خامة وتحفظ. بيتحسب منه مخزون آخر الشهر (ومخزون أول الشهر اللي بعده) في الأرباح والخسائر.
 export default function Stocktake() {
   const { data, act, user } = useApp();
   const [month, setMonth] = useState(iso().slice(0, 7));
@@ -25,7 +25,7 @@ export default function Stocktake() {
   return (
     <>
       <div className="top"><h1>جرد آخر الشهر</h1>{locked && <Badge kind="bad">🔒 الشهر مقفول</Badge>}<span className="sp" /><input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ width: 170 }} /></div>
-      <div className="banner info">📋 عدّ كل خامة في آخر يوم في الشهر واكتب الكمية. القيمة بتتحسب بمتوسط تكلفة الخامة. الإقفال بياخد مخزون أول الشهر من جرد الشهر اللي قبله.</div>
+      <div className="banner info">📋 عدّ كل خامة في آخر يوم في الشهر واكتب الكمية. القيمة بتتحسب بمتوسط تكلفة الخامة. الأرباح والخسائر بياخد مخزون أول الشهر من جرد الشهر اللي قبله.</div>
       <div className="grid g3" style={{ marginBottom: 14 }}>
         <div className="kpi hl"><small>قيمة المخزون المعدود ({counted.length} صنف)</small><b>{money(total)}</b></div>
         <div className="kpi"><small>قيمة جرد الشهر اللي فات ({addMonths(month, -1)})</small><b>{prev ? money(prev) : '—'}</b></div>

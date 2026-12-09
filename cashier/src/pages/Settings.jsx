@@ -29,7 +29,7 @@ export default function Settings() {
         <div className="card"><h3>مصادر العملاء — تراكينج (سطر لكل مصدر)</h3><textarea rows={6} value={list('source_options')} onChange={setList('source_options')} /></div>
       </div>
       <div className="card"><h3>مجموعات وبنود المصاريف</h3>
-        <p className="muted small" style={{ marginBottom: 10 }}>"النوع" هو اللي بيحدد مكان المجموعة في الإقفال: بضاعة = تكلفة مبيعات، تشغيل = مصاريف، أصول = مش بتتحسب إلا لو اخترتها. "الشكل" هو الخانات اللي بتظهر في فورم المصروف.</p>
+        <p className="muted small" style={{ marginBottom: 10 }}>"النوع" هو اللي بيحدد مكان المجموعة في الأرباح والخسائر: بضاعة = تكلفة مبيعات، تشغيل = مصاريف، أصول = مش بتتحسب إلا لو اخترتها. "الشكل" هو الخانات اللي بتظهر في فورم المصروف.</p>
         {getGroups(f).map((g, gi) => { const upd = (patch) => setF({ ...f, expense_groups: getGroups(f).map((x, i) => (i === gi ? { ...x, ...patch } : x)) }); return (
           <div key={gi} className="card" style={{ background: 'var(--cream)', boxShadow: 'none', marginTop: 10 }}>
             <div className="form">

@@ -35,7 +35,7 @@ const PAGES = [
   { id: 'dues', ic: '💰', label: 'المدفوعات', C: Dues, fin: true },
   { id: 'suppliers', ic: '🚚', label: 'الموردين', C: Suppliers, fin: true },
   { id: 'expenses', ic: '💳', label: 'المصاريف والمركبات', C: Expenses, fin: true },
-  { id: 'closing', ic: '🧮', label: 'الإقفال (الربح)', C: Closing, fin: true },
+  { id: 'closing', ic: '🧮', label: 'الأرباح والخسائر', C: Closing, fin: true },
   { id: 'stocktake', ic: '📋', label: 'جرد آخر الشهر', C: Stocktake, admin: true },
   { id: 'reports', ic: '📈', label: 'التقارير', C: Reports, fin: true },
   { id: 'hr', ic: '👥', label: 'الموارد البشرية', C: HR, admin: true },

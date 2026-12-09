@@ -90,19 +90,19 @@ export default function Closing() {
   const keyRows = summary.map((r, i) => (['الإيراد (بعد الخصم)', 'مجمل الربح', 'إجمالي مصاريف التشغيل', 'صافي الربح'].includes(r[0]) ? i : -1)).filter((i) => i > 0);
   const ordRows = [['#', 'التسليم', 'العميل', 'بوكسات', 'قبل الخصم', 'خصم', 'الصافي', 'باسم'], ...orders.map((o) => [o.order_no, o.delivery_date, o.company || o.customer_name, boxCount(o), Number(o.subtotal), Number(o.discount), Number(o.total), o.attributed_to || ''])];
   const expRows = (list) => [['التاريخ', 'البند', 'البيان', 'المورد', 'المبلغ'], ...list.map((x) => [x.expense_date, x.category, x.description || '', data.suppliers.find((s) => s.id === x.supplier_id)?.name || '', Number(x.amount)])];
-  const doXlsx = () => exportXlsx(`إقفال-${periodLabel.replace(/[ →]/g, '')}`, [{ name: 'الملخص', rows: summary, widths: [46, 18], boldRows: keyRows }, { name: 'الأوردرات', rows: ordRows, widths: [8, 12, 28, 10, 12, 10, 12, 16] }, { name: 'مشتريات البضاعة', rows: expRows(goodsList), widths: [12, 16, 28, 22, 12] }, { name: 'المصاريف', rows: expRows([...chosen, ...capChosen]), widths: [12, 16, 28, 22, 12] }]);
-  const doPdf = () => exportPdf('إقفال الربح والخسارة', periodLabel + (countMode ? ' · COGS بالجرد' : ' · تقديري بالاستهلاك'), [
+  const doXlsx = () => exportXlsx(`أرباح-وخسائر-${periodLabel.replace(/[ →]/g, '')}`, [{ name: 'الملخص', rows: summary, widths: [46, 18], boldRows: keyRows }, { name: 'الأوردرات', rows: ordRows, widths: [8, 12, 28, 10, 12, 10, 12, 16] }, { name: 'مشتريات البضاعة', rows: expRows(goodsList), widths: [12, 16, 28, 22, 12] }, { name: 'المصاريف', rows: expRows([...chosen, ...capChosen]), widths: [12, 16, 28, 22, 12] }]);
+  const doPdf = () => exportPdf('الأرباح والخسائر', periodLabel + (countMode ? ' · COGS بالجرد' : ' · تقديري بالاستهلاك'), [
     { summary: [['الإيراد', money(S.revenue)], ['مجمل الربح', money(gross)], [win ? 'صافي الربح' : 'صافي الخسارة', money(net), win ? 'good' : 'bad']] },
     { title: 'قائمة الدخل', rows: summary, boldRows: keyRows }, { title: 'الأوردرات المسلّمة', rows: ordRows }, ...(goodsList.length ? [{ title: 'مشتريات البضاعة', rows: expRows(goodsList) }] : []), ...(chosen.length ? [{ title: 'مصاريف التشغيل المحسوبة', rows: expRows(chosen) }] : [])]);
 
   const lockNow = async () => {
-    const warn = !countMode ? '\n\n⚠ مفيش جرد كامل (أول وآخر الشهر) — الإقفال تقديري.' : '';
+    const warn = !countMode ? '\n\n⚠ مفيش جرد كامل (أول وآخر الشهر) — النتيجة تقديرية.' : '';
     if (confirm(`تقفل شهر ${month}؟ مش هيتعدّل أي أوردر أو مصروف أو جرد فيه، والمالك بس يقدر يفتحه.${warn}`)) await act(() => api.lockMonth(month), `اتقفل شهر ${month} 🔒`);
   };
 
   return (
     <>
-      <div className="top"><h1>الإقفال — ربح ولا خسارة؟</h1>{locked && <Badge kind="bad">🔒 مقفول</Badge>}<span className="sp" /><button className="btn" onClick={doXlsx}>Excel ⬇</button><button className="btn" onClick={doPdf}>PDF ⬇</button></div>
+      <div className="top"><h1>الأرباح والخسائر</h1>{locked && <Badge kind="bad">🔒 مقفول</Badge>}<span className="sp" /><button className="btn" onClick={doXlsx}>Excel ⬇</button><button className="btn" onClick={doPdf}>PDF ⬇</button></div>
       <div className="split">
         <div>
           <div className="card"><h3>١) النطاق</h3>
@@ -124,7 +124,7 @@ export default function Closing() {
                 <tr><td>استهلاك الوصفات <span className="muted small">(بوكسات اتسلّمت × تكلفة متجمّدة)</span></td><td className="num">{money(consumption.total)}</td></tr>
                 {countMode && <tr className="hl"><td><b>هالك / فرق جرد</b></td><td className={'num b ' + (shrink > 0 ? 'bad-t' : 'ok-t')}>{money(shrink)}</td></tr>}
               </tbody></table>
-              {!hasClose && <div className="banner warn" style={{ marginTop: 10 }}>⚠️ <span>مفيش جرد لآخر الشهر — الإقفال دلوقتي <b>تقديري</b> (COGS = استهلاك الوصفات). سجّل الجرد من صفحة "جرد آخر الشهر".</span></div>}
+              {!hasClose && <div className="banner warn" style={{ marginTop: 10 }}>⚠️ <span>مفيش جرد لآخر الشهر — النتيجة دلوقتي <b>تقديرية</b> (COGS = استهلاك الوصفات). سجّل الجرد من صفحة "جرد آخر الشهر".</span></div>}
               {hasClose && !hasOpen && <div className="banner warn" style={{ marginTop: 10, display: 'block' }}>⚠️ مفيش جرد لـ{prevM} فمش هنعرف مخزون أول الشهر. سجّله، أو لو ده أول شهر فعّل:<Check on={openZero} set={setOpenZero} label="اعتبر مخزون أول الشهر = صفر" right="" /></div>}
             </> : <p className="muted small">COGS بيتحسب بالجرد في وضع "شهر" بس. هنا التكلفة تقديرية = استهلاك الوصفات للأوردرات المسلّمة: <b>{money(consumption.total)}</b></p>}
             {consumption.liveBoxes > 0 && <p className="muted small" style={{ marginTop: 6 }}>{consumption.liveBoxes} بوكس قديم ملهوش تكلفة متجمّدة اتحسب بالتكلفة الحالية.</p>}
