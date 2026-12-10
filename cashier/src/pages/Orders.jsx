@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { DEFAULT_PACKAGES, customerStats, addDays, boxCount, dateShort, iso, money, paidOf, PAY, safeUrl, STATUS, timeOnly } from '../lib/util.js';
-import { Badge, Empty, Field, Modal } from '../ui.jsx';
+import { Badge, ChequeFields, Empty, Field, Modal } from '../ui.jsx';
 import LabelsModal from './Labels.jsx';
 import { CustomerForm } from './Customers.jsx';
 import { qrKind } from '../lib/labels.js';
@@ -25,11 +25,11 @@ function CustomerPicker({ f, setF }) {
       <div className="muted small" style={{ marginBottom: 6 }}>العميل (من حساب العملاء)</div>
       {cur ? <div className="row card" style={{ padding: 12, boxShadow: 'none', background: 'var(--cream)' }}>
         <div><b>{cur.company || cur.name}</b><div className="muted small">{cur.company ? cur.name : ''}{cur.title ? ` · ${cur.title}` : ''}{cur.phone ? ` · ${cur.phone}` : ''}</div></div><span className="sp" />
-        <div className="small">{st.remaining > 0 ? <>عليه باقي <b className="bad-t">{money(st.remaining)}</b></> : <span className="ok-t">حسابه صافي ✓</span>} {over && <Badge kind="red">فوق حد الكريديت</Badge>}</div>
+        <div className="small">{st.orders.length === 0 ? <Badge kind="ok">عميل جديد</Badge> : <Badge>الأوردر رقم {st.orders.length + 1}</Badge>} {st.remaining > 0 ? <>عليه باقي <b className="bad-t">{money(st.remaining)}</b></> : <span className="ok-t">حسابه صافي ✓</span>} {over && <Badge kind="red">فوق حد الكريديت</Badge>}</div>
         <button type="button" className="btn sm" onClick={() => setF((x) => ({ ...x, customer_id: '' }))}>تغيير</button></div>
       : <div className="picker"><input placeholder="🔍 دوّر على عميل بالاسم أو الشركة أو التليفون… (أو اكتب بياناته تحت وهيتحفظ كعميل جديد)" value={q} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }} />
         {open && <><div className="pback" onClick={() => setOpen(false)} /><div className="panel">
-          {list.map((c) => <button type="button" key={c.id} className="pbtn" style={{ border: 0 }} onClick={() => pick(c)}><span><b>{c.company || c.name}</b> <span className="muted small">{c.company ? c.name : ''} {c.phone || ''}</span></span></button>)}
+          {list.map((c) => { const cs = customerStats(data, c); const inactive = cs.last && iso() > addDays(cs.last, 30); return <button type="button" key={c.id} className="pbtn" style={{ border: 0 }} onClick={() => pick(c)}><span><b>{c.company || c.name}</b> <span className="muted small">{c.company ? c.name : ''} {c.phone || ''} · {cs.orders.length ? `${cs.orders.length} أوردر قبل كده` : 'عميل جديد'}{inactive && ' · غير نشط'}</span></span></button>; })}
           {list.length === 0 && <div className="muted small" style={{ padding: 8 }}>مفيش عميل بالاسم ده</div>}
           <div className="addrow"><button type="button" className="btn sm pri" onClick={() => { setNc(true); setOpen(false); }}>+ عميل جديد{q ? ` "${q}"` : ''}</button></div></div></>}</div>}
       {nc && <CustomerForm preset={{ name: q }} onClose={() => setNc(false)} onSaved={(r) => r && r.id && pick(r)} />}
@@ -68,7 +68,8 @@ export function OrderView({ tabId, orderId }) {
   const [lbl, setLbl] = useState(false);
   const [f, setF] = useState(() => order ? { ...order } : blank(settings));
   const [items, setItems] = useState(() => order ? order.order_items.map((i) => ({ ...i })) : [{ box_id: data.boxes[0]?.id, box_name: data.boxes[0]?.name, qty: 10, unit_price: data.boxes[0]?.price || 0 }]);
-  const [pay, setPay] = useState({ pct: 50, method: 'transfer', due: addDays(iso(), 14) });
+  const [pay, setPay] = useState({ pct: 50, method: 'transfer', due: addDays(iso(), 14), reference: '', cheque_type: '', cheque_due_date: '' });
+  const [payRef, setPayRef] = useState({ reference: '', cheque_type: '', cheque_due_date: '' });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const subtotal = items.reduce((s, i) => s + (Number(i.qty) || 0) * (Number(i.unit_price) || 0), 0);
   const total = Math.max(subtotal - (Number(f.discount) || 0), 0);
@@ -93,10 +94,10 @@ export function OrderView({ tabId, orderId }) {
       const id = await api.saveOrder(o, clean);
       if (isNew) {
         const today = iso();
-        if (['cash', 'transfer', 'cheque'].includes(f.payment_method) && total > 0) await api.saveRow('payments', { order_id: id, amount: total, method: f.payment_method, paid_at: today });
+        if (['cash', 'transfer', 'cheque'].includes(f.payment_method) && total > 0) await api.saveRow('payments', { order_id: id, amount: total, method: f.payment_method, paid_at: today, reference: payRef.reference || null, cheque_type: f.payment_method === 'cheque' ? (payRef.cheque_type || 'cpc') : null, cheque_due_date: f.payment_method === 'cheque' && payRef.cheque_type === 'pdc' ? payRef.cheque_due_date : null });
         if (f.payment_method === 'credit') {
           const dep = Math.round(total * (Number(pay.pct) || 0)) / 100;
-          if (dep > 0) await api.saveRow('payments', { order_id: id, amount: dep, method: pay.method, paid_at: today, notes: `عربون ${pay.pct}%` });
+          if (dep > 0) await api.saveRow('payments', { order_id: id, amount: dep, method: pay.method, paid_at: today, notes: `عربون ${pay.pct}%`, reference: pay.reference || null, cheque_type: pay.method === 'cheque' ? (pay.cheque_type || 'cpc') : null, cheque_due_date: pay.method === 'cheque' && pay.cheque_type === 'pdc' ? pay.cheque_due_date : null });
           if (total - dep > 0) await api.saveRow('dues', { order_id: id, amount: Math.round((total - dep) * 100) / 100, due_date: pay.due, paid: false });
         }
       }
@@ -154,9 +155,12 @@ export function OrderView({ tabId, orderId }) {
         {isNew && <>
           <h3 style={{ margin: '18px 0 8px' }}>الدفع</h3>
           <div className="tabs">{[['cash', 'كاش'], ['transfer', 'تحويل'], ['cheque', 'شيك'], ['credit', 'آجل / عربون']].map(([k, l]) => <button key={k} className={'tab' + (f.payment_method === k ? ' on' : '')} onClick={() => setF({ ...f, payment_method: k })}>{l}</button>)}</div>
+          {f.payment_method === 'transfer' && <div className="form"><Field label="رقم التحويل"><input value={payRef.reference} onChange={(e) => setPayRef({ ...payRef, reference: e.target.value })} /></Field></div>}
+          {f.payment_method === 'cheque' && <div className="form"><ChequeFields value={payRef} onChange={setPayRef} /></div>}
           {f.payment_method === 'credit' && <div className="form">
             <Field label="نسبة المدفوع مقدّمًا %"><input type="number" min="0" max="100" value={pay.pct} onChange={(e) => setPay({ ...pay, pct: e.target.value })} /></Field>
             <Field label="طريقة دفع المقدّم"><select value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })}><option value="cash">كاش</option><option value="transfer">تحويل</option><option value="cheque">شيك</option></select></Field>
+            {pay.method === 'cheque' && <ChequeFields value={pay} onChange={setPay} />}
             <Field label="ميعاد دفع الباقي" req><input type="date" value={pay.due} onChange={(e) => setPay({ ...pay, due: e.target.value })} /></Field>
             <div className="small muted" style={{ alignSelf: 'end' }}>مقدّم: <b>{money(Math.round(total * (Number(pay.pct) || 0)) / 100)}</b> · باقي: <b>{money(total - Math.round(total * (Number(pay.pct) || 0)) / 100)}</b> يوم {dateShort(pay.due)} — هيجيلك تنبيه</div>
           </div>}
@@ -181,14 +185,14 @@ function PayPanel({ order }) {
   const pays = data.payments.filter((p) => p.order_id === order.id).sort((a, b) => a.paid_at.localeCompare(b.paid_at));
   const dues = data.dues.filter((d) => d.order_id === order.id).sort((a, b) => a.due_date.localeCompare(b.due_date));
   const paid = paidOf(data, order.id); const left = Math.max(order.total - paid, 0);
-  const [p, setP] = useState({ amount: left || '', method: 'cash', reference: '' });
+  const [p, setP] = useState({ amount: left || '', method: 'cash', reference: '', cheque_type: '', cheque_due_date: '' });
   const [d, setD] = useState({ amount: left || '', due_date: addDays(iso(), 7) });
   const addPay = () => act(async () => {
     const amt = Number(p.amount); if (!(amt > 0)) throw new Error('اكتب المبلغ');
-    await api.saveRow('payments', { order_id: order.id, amount: amt, method: p.method, reference: p.reference, paid_at: iso() });
+    await api.saveRow('payments', { order_id: order.id, amount: amt, method: p.method, reference: p.reference, cheque_type: p.method === 'cheque' ? (p.cheque_type || 'cpc') : null, cheque_due_date: p.method === 'cheque' && p.cheque_type === 'pdc' ? p.cheque_due_date : null, paid_at: iso() });
     // لو فيه مستحق مفتوح بنفس المبلغ أو أقل، نقفله تلقائيًا
     let rest = amt; for (const x of dues.filter((x) => !x.paid)) { if (rest + 0.01 >= x.amount) { rest -= x.amount; await api.saveRow('dues', { id: x.id, paid: true, paid_at: iso() }); } }
-    setP({ ...p, amount: '', reference: '' });
+    setP({ ...p, amount: '', reference: '', cheque_type: '', cheque_due_date: '' });
   }, 'الدفعة اتسجلت ✓');
   return (
     <>
@@ -198,11 +202,12 @@ function PayPanel({ order }) {
         <div className="kpi"><small>الباقي</small><b className={left > 0 ? 'bad-t' : ''}>{money(left)}</b></div>
       </div>
       <h3>الدفعات</h3>
-      {pays.length === 0 ? <p className="muted small">لسه مفيش دفعات</p> : <table><tbody>{pays.map((x) => <tr key={x.id}><td>{dateShort(x.paid_at)}</td><td>{PAY[x.method]}</td><td className="muted small">{x.reference || x.notes}</td><td className="num b">{money(x.amount)}</td><td><button className="btn sm ghost bad" onClick={() => confirm('تمسح الدفعة؟') && act(() => api.deleteRow('payments', x.id))}>✕</button></td></tr>)}</tbody></table>}
+      {pays.length === 0 ? <p className="muted small">لسه مفيش دفعات</p> : <table><tbody>{pays.map((x) => <tr key={x.id}><td>{dateShort(x.paid_at)}</td><td>{PAY[x.method]}{x.method === 'cheque' && <div className="muted small">{x.cheque_type === 'pdc' ? `آجل · ${x.cheque_due_date ? dateShort(x.cheque_due_date) : ''}` : 'فوري'}{x.deposited && ' · اتودع'}</div>}</td><td className="muted small">{x.reference || x.notes}</td><td className="num b">{money(x.amount)}</td><td><div className="row" style={{ justifyContent: 'flex-end' }}>{x.method === 'cheque' && !x.deposited && <button className="btn sm" onClick={() => act(() => api.saveRow('payments', { id: x.id, deposited: true, deposited_at: iso() }), 'اتسجّل الإيداع ✓')}>تسجيل إيداع</button>}<button className="btn sm ghost bad" onClick={() => confirm('تمسح الدفعة؟') && act(() => api.deleteRow('payments', x.id))}>✕</button></div></td></tr>)}</tbody></table>}
       <div className="form" style={{ marginTop: 10 }}>
         <Field label="مبلغ"><input type="number" value={p.amount} onChange={(e) => setP({ ...p, amount: e.target.value })} /></Field>
         <Field label="الطريقة"><select value={p.method} onChange={(e) => setP({ ...p, method: e.target.value })}><option value="cash">كاش</option><option value="transfer">تحويل</option><option value="cheque">شيك</option><option value="card">كارت</option></select></Field>
-        <Field label="رقم الشيك / التحويل"><input value={p.reference} onChange={(e) => setP({ ...p, reference: e.target.value })} /></Field>
+        {p.method === 'transfer' && <Field label="رقم التحويل"><input value={p.reference} onChange={(e) => setP({ ...p, reference: e.target.value })} /></Field>}
+        {p.method === 'cheque' && <ChequeFields value={p} onChange={setP} />}
         <div style={{ alignSelf: 'end' }}><button className="btn pri" onClick={addPay}>+ سجّل دفعة</button></div>
       </div>
       <h3 style={{ marginTop: 22 }}>المستحقات (ميعاد الدفع)</h3>

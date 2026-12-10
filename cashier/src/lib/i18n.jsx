@@ -6,7 +6,7 @@ const EN = {
   // التنقل
   'النهاردة': 'Today', 'الأوردرات': 'Orders', 'المخزون': 'Inventory', 'البوكسات': 'Boxes & recipes',
   'تقفيل اليوم': 'Close day', 'تقفيل الكاشير': 'Day closings', 'العملاء': 'Customers', 'الموردين': 'Suppliers',
-  'المدفوعات': 'Payments', 'المصاريف والمركبات': 'Expenses & vehicles', 'الأرباح والخسائر': 'Profit & loss',
+  'المدفوعات': 'Payments', 'المصروفات': 'Expenses', 'الأرباح والخسائر': 'Profit & loss',
   'جرد آخر الشهر': 'Month stocktake', 'التقارير': 'Reports', 'الموارد البشرية': 'HR', 'المستخدمين': 'Users & roles',
   'سجل النشاط': 'Activity log', 'الإعدادات': 'Settings', 'خروج': 'Log out',
   // عام

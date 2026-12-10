@@ -183,6 +183,10 @@ create table if not exists public.payments (
   method      text not null check (method in ('cash','transfer','cheque','card','other')),
   paid_at     date not null default current_date,
   reference   text,      -- رقم الشيك / رقم التحويل
+  cheque_type text check (cheque_type in ('pdc','cpc')),   -- شيك آجل (PDC) أو فوري (CPC)
+  cheque_due_date date,  -- تاريخ استحقاق الشيك (لو PDC)
+  deposited   boolean not null default false,
+  deposited_at date,
   notes       text,
   created_by  uuid references public.profiles,
   created_at  timestamptz not null default now()
@@ -433,6 +437,16 @@ alter table public.materials       enable row level security;
 alter table public.box_items       enable row level security;
 alter table public.orders          enable row level security;
 alter table public.order_items     enable row level security;
+alter table public.payments add column if not exists cheque_type text check (cheque_type in ('pdc','cpc'));
+alter table public.payments add column if not exists cheque_due_date date;
+alter table public.payments add column if not exists deposited   boolean not null default false;
+alter table public.payments add column if not exists deposited_at date;
+alter table public.expense_payments add column if not exists reference text;
+alter table public.expense_payments add column if not exists cheque_type text check (cheque_type in ('pdc','cpc'));
+alter table public.expense_payments add column if not exists cheque_due_date date;
+alter table public.expense_payments add column if not exists deposited  boolean not null default false;
+alter table public.expense_payments add column if not exists deposited_at date;
+
 alter table public.payments        enable row level security;
 alter table public.dues            enable row level security;
 alter table public.stock_movements enable row level security;
@@ -530,6 +544,10 @@ alter table public.expenses add column if not exists due_date    date;
 alter table public.expenses add column if not exists material_id uuid references public.materials on delete set null;
 alter table public.expenses add column if not exists qty         numeric(14,2);                       -- كمية الشراء بوحدة الخامة الأساسية
 alter table public.expenses add column if not exists meta        jsonb not null default '{}'::jsonb;  -- منصة/حملة التسويق وغيره
+alter table public.expenses add column if not exists cheque_type text check (cheque_type in ('pdc','cpc'));
+alter table public.expenses add column if not exists cheque_due_date date;
+alter table public.expenses add column if not exists deposited  boolean not null default false;
+alter table public.expenses add column if not exists deposited_at date;
 -- ملاحظة: عمود paid القديم مبقاش بيتستخدم — "اتدفع" بيتحسب من expense_payments.
 
 create table if not exists public.expense_payments (
@@ -538,6 +556,11 @@ create table if not exists public.expense_payments (
   amount      numeric(12,2) not null check (amount > 0),
   method      text not null default 'cash' check (method in ('cash','transfer','cheque','card','other')),
   paid_at     date not null default current_date,
+  reference   text,      -- رقم الشيك / رقم التحويل
+  cheque_type text check (cheque_type in ('pdc','cpc')),
+  cheque_due_date date,
+  deposited   boolean not null default false,
+  deposited_at date,
   note        text,
   created_by  uuid references public.profiles default auth.uid(),
   created_at  timestamptz not null default now()
@@ -717,15 +740,25 @@ end $$;
 update public.settings set data = jsonb_build_object(
   'due_alert_days', 3,
   'expense_groups', jsonb_build_array(
-    jsonb_build_object('name','خامات وبضاعة','kind','goods','form','material','items', jsonb_build_array('أكل','عيش','مياه','عصير','علب','كراتين')),
-    jsonb_build_object('name','مركبات','kind','opex','form','vehicle','items', jsonb_build_array('بنزين','صيانة عربية','سالك','باركينج','تأمين وترخيص','مخالفات')),
-    jsonb_build_object('name','مركبات — أصول','kind','capital','form','vehicle','items', jsonb_build_array('شراء مركبة')),
+    jsonb_build_object('name','خامات وبضاعة','kind','goods','form','material','items', jsonb_build_array('مكسرات مشكلة (كاجو+لوز+فستق)','فراولة','كيوي','أناناس','شمام/كنتالوب','ميني كيك/معجنة حلوة','رغيف فينو/ساندوتش سمسم طويل','تركي مدخن/لانشون','جبنة شرائح','خس','طماطم','مايونيز/صوص خفيف','مياه','عصير','علب','كراتين')),
     jsonb_build_object('name','تسويق','kind','opex','form','marketing','items', jsonb_build_array('سوشيال ميديا','إعلانات مدفوعة','تصوير ومحتوى','مطبوعات')),
     jsonb_build_object('name','إيجار ومرافق','kind','opex','form','general','items', jsonb_build_array('إيجار','كهرباء ومياه','إنترنت وتليفون')),
     jsonb_build_object('name','مرتبات وعمالة','kind','opex','form','general','items', jsonb_build_array('مرتبات','عمولة','مكافآت')),
     jsonb_build_object('name','نقل وتوصيل','kind','opex','form','general','items', jsonb_build_array('توصيل ونقل')),
-    jsonb_build_object('name','صيانة ومعدات','kind','opex','form','general','items', jsonb_build_array('صيانة مطبخ','أدوات ومعدات'))
+    jsonb_build_object('name','صيانة ومعدات','kind','opex','form','general','items', jsonb_build_array('صيانة مطبخ','أدوات ومعدات')),
+    jsonb_build_object('name','استهلاك المطبخ','kind','opex','form','general','items', jsonb_build_array('مياه شرب','شاي','قهوة','سكر'))
   )) || data where id = 1;
+
+-- فرض تحديث مجموعات المصاريف على التركيبات الموجودة (شيل المركبات + ضيف خامات المنيو + استهلاك المطبخ)
+update public.settings set data = jsonb_set(data, '{expense_groups}', jsonb_build_array(
+    jsonb_build_object('name','خامات وبضاعة','kind','goods','form','material','items', jsonb_build_array('مكسرات مشكلة (كاجو+لوز+فستق)','فراولة','كيوي','أناناس','شمام/كنتالوب','ميني كيك/معجنة حلوة','رغيف فينو/ساندوتش سمسم طويل','تركي مدخن/لانشون','جبنة شرائح','خس','طماطم','مايونيز/صوص خفيف','مياه','عصير','علب','كراتين')),
+    jsonb_build_object('name','تسويق','kind','opex','form','marketing','items', jsonb_build_array('سوشيال ميديا','إعلانات مدفوعة','تصوير ومحتوى','مطبوعات')),
+    jsonb_build_object('name','إيجار ومرافق','kind','opex','form','general','items', jsonb_build_array('إيجار','كهرباء ومياه','إنترنت وتليفون')),
+    jsonb_build_object('name','مرتبات وعمالة','kind','opex','form','general','items', jsonb_build_array('مرتبات','عمولة','مكافآت')),
+    jsonb_build_object('name','نقل وتوصيل','kind','opex','form','general','items', jsonb_build_array('توصيل ونقل')),
+    jsonb_build_object('name','صيانة ومعدات','kind','opex','form','general','items', jsonb_build_array('صيانة مطبخ','أدوات ومعدات')),
+    jsonb_build_object('name','استهلاك المطبخ','kind','opex','form','general','items', jsonb_build_array('مياه شرب','شاي','قهوة','سكر'))
+  )) where id = 1;
 
 -- =====================================================================
 --  الدفعة ٢: تقفيل يوم الكاشير (insert-only — الكتابة من خلال close_day() بس)

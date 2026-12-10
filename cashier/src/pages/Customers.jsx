@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { PAY, customerStats, dateShort, iso, money, paidOf, STATUS, timeOnly } from '../lib/util.js';
+import { PAY, addDays, customerStats, dateShort, iso, money, paidOf, STATUS, timeOnly } from '../lib/util.js';
 import { exportPdf, exportXlsx } from '../lib/exporter.js';
-import { Badge, Empty, Field, Modal } from '../ui.jsx';
+import { Badge, ChequeFields, Empty, Field, Modal } from '../ui.jsx';
 
 export function CustomerForm({ c, preset, onClose, onSaved }) {
   const { act } = useApp();
@@ -38,7 +38,7 @@ function CollectModal({ c, orders, onClose }) {
   const { data, act } = useApp();
   const open = orders.map((o) => ({ o, rem: Math.max(Number(o.total) - paidOf(data, o.id), 0) })).filter((x) => x.rem > 0.004).sort((a, b) => a.o.delivery_date.localeCompare(b.o.delivery_date));
   const total = open.reduce((s, x) => s + x.rem, 0);
-  const [amount, setAmount] = useState(String(Math.round(total * 100) / 100)); const [method, setMethod] = useState('transfer'); const [ref, setRef] = useState('');
+  const [amount, setAmount] = useState(String(Math.round(total * 100) / 100)); const [method, setMethod] = useState('transfer'); const [ref, setRef] = useState(''); const [cheque, setCheque] = useState({ cheque_type: '', cheque_due_date: '' });
   const amt = Number(amount) || 0;
   const go = async () => {
     const ok = await act(async () => {
@@ -46,7 +46,7 @@ function CollectModal({ c, orders, onClose }) {
       let rest = amt;
       for (const { o, rem } of open) {
         if (rest <= 0.004) break; const p = Math.round(Math.min(rest, rem) * 100) / 100;
-        await api.saveRow('payments', { order_id: o.id, amount: p, method, reference: ref, paid_at: iso(), notes: 'تحصيل من حساب العميل' }); rest -= p;
+        await api.saveRow('payments', { order_id: o.id, amount: p, method, reference: ref, cheque_type: method === 'cheque' ? (cheque.cheque_type || 'cpc') : null, cheque_due_date: method === 'cheque' && cheque.cheque_type === 'pdc' ? cheque.cheque_due_date : null, paid_at: iso(), notes: 'تحصيل من حساب العميل' }); rest -= p;
         if (p + 0.004 >= rem) for (const d of data.dues.filter((x) => x.order_id === o.id && !x.paid)) await api.saveRow('dues', { id: d.id, paid: true, paid_at: iso() });
       }
     }, 'اتسجّل التحصيل ✓'); if (ok) onClose();
@@ -57,7 +57,8 @@ function CollectModal({ c, orders, onClose }) {
       <div className="form">
         <Field label="المبلغ المحصّل" req><input type="number" autoFocus min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ fontSize: 20, fontWeight: 700 }} /></Field>
         <Field label="الطريقة"><select value={method} onChange={(e) => setMethod(e.target.value)}><option value="cash">كاش</option><option value="transfer">تحويل</option><option value="cheque">شيك</option><option value="card">كارت</option></select></Field>
-        <Field label="رقم الشيك / التحويل"><input value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
+        {method === 'transfer' && <Field label="رقم التحويل"><input value={ref} onChange={(e) => setRef(e.target.value)} /></Field>}
+        {method === 'cheque' && <ChequeFields value={{ reference: ref, ...cheque }} onChange={(v) => { setRef(v.reference); setCheque({ cheque_type: v.cheque_type, cheque_due_date: v.cheque_due_date }); }} />}
       </div>
       <div className="row" style={{ marginTop: 12 }}><button className="btn sm" onClick={() => setAmount(String(Math.round(total * 100) / 100))}>الباقي كله</button><span className="muted small">هيتبقى {money(Math.max(total - amt, 0))}</span><span className="sp" /><button className="btn pri lg" onClick={go}>تأكيد التحصيل</button></div>
     </Modal>
@@ -65,7 +66,7 @@ function CollectModal({ c, orders, onClose }) {
 }
 
 function CustomerAccount({ c, onBack, onEdit }) {
-  const { data, openOrder, readOnly } = useApp(); const [collect, setCollect] = useState(false);
+  const { data, openOrder, readOnly, act } = useApp(); const [collect, setCollect] = useState(false);
   const st = customerStats(data, c); const today = iso();
   const pays = data.payments.filter((p) => st.orders.some((o) => o.id === p.order_id)).sort((a, b) => b.paid_at.localeCompare(a.paid_at));
   const over = c.credit_limit != null && c.credit_limit !== '' && st.remaining > Number(c.credit_limit);
@@ -87,7 +88,7 @@ function CustomerAccount({ c, onBack, onEdit }) {
           return <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => openOrder(o.id)}><td className="muted">{o.order_no}</td><td>{dateShort(o.delivery_date)} <span className="muted small">{timeOnly(o.delivery_time)}</span></td><td><Badge kind={o.status === 'delivered' ? 'ok' : ''}>{STATUS[o.status]}</Badge></td><td className="num">{money(o.total)}</td><td className="num ok-t">{money(pd)}</td><td className={'num b ' + (rem ? 'bad-t' : '')}>{money(rem)}</td>
             <td>{rem <= 0.004 ? <Badge kind="ok">مدفوع</Badge> : o.payment_method === 'credit' || due ? <Badge kind={due && due < today ? 'bad' : 'warn'}>كريديت{due ? ` · ${dateShort(due)}` : ''}</Badge> : <Badge kind="bad">غير مدفوع</Badge>}</td></tr>; })}
       </tbody></table>}</div>
-      {pays.length > 0 && <div className="card tw"><h3>الدفعات</h3><table><tbody>{pays.map((p) => <tr key={p.id}><td className="small">{dateShort(p.paid_at)}</td><td>{PAY[p.method] || p.method}</td><td className="muted small">{p.reference || p.notes}</td><td className="num b">{money(p.amount)}</td></tr>)}</tbody></table></div>}
+      {pays.length > 0 && <div className="card tw"><h3>الدفعات</h3><table><tbody>{pays.map((p) => <tr key={p.id}><td className="small">{dateShort(p.paid_at)}</td><td>{PAY[p.method] || p.method}{p.method === 'cheque' && <div className="muted small">{p.cheque_type === 'pdc' ? `آجل${p.cheque_due_date ? ` · ${dateShort(p.cheque_due_date)}` : ''}` : 'فوري'}{p.deposited && ' · اتودع'}</div>}</td><td className="muted small">{p.reference || p.notes}</td><td className="num b">{money(p.amount)}</td><td>{p.method === 'cheque' && !p.deposited && !readOnly && <button className="btn sm" onClick={() => act(() => api.saveRow('payments', { id: p.id, deposited: true, deposited_at: iso() }), 'اتسجّل الإيداع ✓')}>تسجيل إيداع</button>}</td></tr>)}</tbody></table></div>}
       {c.notes && <div className="note" style={{ marginTop: 12 }}>📝 {c.notes}</div>}
       {collect && <CollectModal c={c} orders={st.orders} onClose={() => setCollect(false)} />}
     </>
@@ -96,8 +97,10 @@ function CustomerAccount({ c, onBack, onEdit }) {
 
 export default function Customers() {
   const { data, readOnly } = useApp();
-  const [q, setQ] = useState(''); const [acc, setAcc] = useState(null); const [form, setForm] = useState(undefined); const [onlyDebt, setOnlyDebt] = useState(false);
-  const rows = useMemo(() => data.customers.map((c) => ({ c, st: customerStats(data, c) })).filter(({ c, st }) => (!q.trim() || `${c.name} ${c.company || ''} ${c.phone || ''} ${c.title || ''}`.includes(q.trim())) && (!onlyDebt || st.remaining > 0)).sort((a, b) => b.st.remaining - a.st.remaining || b.st.sales - a.st.sales), [data, q, onlyDebt]);
+  const [q, setQ] = useState(''); const [acc, setAcc] = useState(null); const [form, setForm] = useState(undefined); const [onlyDebt, setOnlyDebt] = useState(false); const [onlyInactive, setOnlyInactive] = useState(false);
+  const today = iso();
+  const isInactive = (st) => st.orders.length > 0 && st.last && today > addDays(st.last, 30);
+  const rows = useMemo(() => data.customers.map((c) => ({ c, st: customerStats(data, c) })).filter(({ c, st }) => (!q.trim() || `${c.name} ${c.company || ''} ${c.phone || ''} ${c.title || ''}`.includes(q.trim())) && (!onlyDebt || st.remaining > 0) && (!onlyInactive || isInactive(st))).sort((a, b) => b.st.remaining - a.st.remaining || b.st.sales - a.st.sales), [data, q, onlyDebt, onlyInactive]);
   const tot = rows.reduce((s, { st }) => ({ sales: s.sales + st.sales, rem: s.rem + st.remaining }), { sales: 0, rem: 0 });
   const cur = acc && data.customers.find((x) => x.id === acc);
   const table = () => [['العميل', 'الشركة', 'المسمى', 'التليفون', 'الإيميل', 'أوردرات', 'مبيعات مسلّمة', 'المطلوب', 'المحصّل', 'المتبقي'], ...rows.map(({ c, st }) => [c.name, c.company || '', c.title || '', c.phone || '', c.email || '', st.orders.length, st.sales, st.billed, st.paid, st.remaining])];
@@ -111,11 +114,11 @@ export default function Customers() {
           <div className="kpi"><small>عدد العملاء</small><b>{rows.length}</b></div><div className="kpi"><small>مبيعات مسلّمة</small><b>{money(tot.sales)}</b></div>
           <div className={'kpi' + (tot.rem ? ' hl' : '')}><small>المتبقي عند العملاء</small><b>{money(tot.rem)}</b></div>
         </div>
-        <div className="row" style={{ marginBottom: 12 }}><input placeholder="🔍 اسم / شركة / تليفون / مسمى" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 340 }} /><label className="chk"><input type="checkbox" checked={onlyDebt} onChange={(e) => setOnlyDebt(e.target.checked)} /><span>عليهم باقي بس</span></label></div>
+        <div className="row" style={{ marginBottom: 12 }}><input placeholder="🔍 اسم / شركة / تليفون / مسمى" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 340 }} /><label className="chk"><input type="checkbox" checked={onlyDebt} onChange={(e) => setOnlyDebt(e.target.checked)} /><span>عليهم باقي بس</span></label><label className="chk"><input type="checkbox" checked={onlyInactive} onChange={(e) => setOnlyInactive(e.target.checked)} /><span>عملاء غير نشطين من شهر</span></label></div>
         <div className="card tw">{rows.length === 0 ? <Empty>مفيش عملاء</Empty> : <table><thead><tr><th>العميل</th><th>التليفون</th><th className="num">أوردرات</th><th className="num">مبيعات مسلّمة</th><th className="num">المتبقي</th><th>آخر أوردر</th><th /></tr></thead><tbody>
           {rows.map(({ c, st }) => { const over = c.credit_limit != null && c.credit_limit !== '' && st.remaining > Number(c.credit_limit); return (
             <tr key={c.id} style={{ opacity: c.active ? 1 : .5, cursor: 'pointer' }} onClick={() => setAcc(c.id)}>
-              <td><b>{c.company || c.name}</b><div className="muted small">{c.company ? c.name : ''}{c.title ? ` · ${c.title}` : ''}</div></td>
+              <td><b>{c.company || c.name}</b><div className="muted small">{c.company ? c.name : ''}{c.title ? ` · ${c.title}` : ''}</div>{st.orders.length === 0 ? <Badge kind="ok">جديد</Badge> : isInactive(st) && <Badge kind="warn">غير نشط من شهر</Badge>}</td>
               <td dir="ltr" style={{ textAlign: 'start' }} className="small">{c.phone}</td><td className="num">{st.orders.length}</td><td className="num">{money(st.sales)}</td>
               <td className={'num b ' + (st.remaining ? 'bad-t' : '')}>{money(st.remaining)} {over && <Badge kind="red">فوق الحد</Badge>}</td><td className="small">{st.last && dateShort(st.last)}</td>
               <td onClick={(e) => e.stopPropagation()}>{!readOnly && <button className="btn sm" onClick={() => setForm(c)}>تعديل</button>}</td></tr>); })}

@@ -44,21 +44,20 @@ export const fmtQty = (n, unit) => {
 };
 // مجموعات وبنود المصاريف. kind: goods = بضاعة (COGS) | opex = مصاريف تشغيل | capital = أصول. form: شكل الخانات اللي بتظهر.
 export const DEFAULT_GROUPS = [
-  { name: 'خامات وبضاعة', kind: 'goods', form: 'material', items: ['أكل', 'عيش', 'مياه', 'عصير', 'علب', 'كراتين'] },
-  { name: 'مركبات', kind: 'opex', form: 'vehicle', items: ['بنزين', 'صيانة عربية', 'سالك', 'باركينج', 'تأمين وترخيص', 'مخالفات'] },
-  { name: 'مركبات — أصول', kind: 'capital', form: 'vehicle', items: ['شراء مركبة'] },
+  { name: 'خامات وبضاعة', kind: 'goods', form: 'material', items: ['مكسرات مشكلة (كاجو+لوز+فستق)', 'فراولة', 'كيوي', 'أناناس', 'شمام/كنتالوب', 'ميني كيك/معجنة حلوة', 'رغيف فينو/ساندوتش سمسم طويل', 'تركي مدخن/لانشون', 'جبنة شرائح', 'خس', 'طماطم', 'مايونيز/صوص خفيف', 'مياه', 'عصير', 'علب', 'كراتين'] },
   { name: 'تسويق', kind: 'opex', form: 'marketing', items: ['سوشيال ميديا', 'إعلانات مدفوعة', 'تصوير ومحتوى', 'مطبوعات'] },
   { name: 'إيجار ومرافق', kind: 'opex', form: 'general', items: ['إيجار', 'كهرباء ومياه', 'إنترنت وتليفون'] },
   { name: 'مرتبات وعمالة', kind: 'opex', form: 'general', items: ['مرتبات', 'عمولة', 'مكافآت'] },
   { name: 'نقل وتوصيل', kind: 'opex', form: 'general', items: ['توصيل ونقل'] },
   { name: 'صيانة ومعدات', kind: 'opex', form: 'general', items: ['صيانة مطبخ', 'أدوات ومعدات'] },
+  { name: 'استهلاك المطبخ', kind: 'opex', form: 'general', items: ['مياه شرب', 'شاي', 'قهوة', 'سكر'] },
 ];
 export const GROUP_KINDS = { goods: 'بضاعة (تكلفة مبيعات)', opex: 'مصاريف تشغيل', capital: 'أصول (مش مصروف)' };
-export const GROUP_FORMS = { material: 'خامات (مرتبطة بالمخزون)', vehicle: 'مركبة', marketing: 'تسويق', general: 'عام' };
+export const GROUP_FORMS = { material: 'خامات (مرتبطة بالمخزون)', marketing: 'تسويق', general: 'عام' };
 export const getGroups = (settings) => (settings?.expense_groups?.length ? settings.expense_groups : DEFAULT_GROUPS);
 export const groupOf = (groups, item) => groups.find((g) => g.items.includes(item));
 export const HR_ITEM = 'مرتبات'; export const COMM_ITEM = 'عمولة'; // بتتحسب من الموارد البشرية / العمولة لو فعّلتهم في الإقفال
-export const SUPPLIER_KINDS = ['أكل', 'شرب', 'تغليف وكراتين', 'خدمات', 'مركبات', 'تسويق', 'أخرى'];
+export const SUPPLIER_KINDS = ['أكل', 'شرب', 'تغليف وكراتين', 'خدمات', 'تسويق', 'أخرى'];
 export const PAY_EXP = { cash: 'كاش', transfer: 'تحويل', cheque: 'شيك', card: 'كارت', credit: 'آجل' };
 
 // دفعات المصاريف: نربط كل مصروف بإجمالي المدفوع والمتبقي
