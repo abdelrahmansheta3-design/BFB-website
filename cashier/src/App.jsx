@@ -159,6 +159,7 @@ export default function App() {
           </div>
         </aside>
         <main className="main">
+          <div className="print-bar"><button className="btn sm ghost" onClick={() => window.print()}>🖨 {t('طباعة الصفحة')}</button></div>
           {tabs.length > 1 && <div className="tabbar">{tabs.map((t) => (
             <div key={t.id} className={'tabi' + (t.id === active ? ' on' : '')} onClick={() => setActive(t.id)} onAuxClick={(e) => e.button === 1 && closeTab(t.id)}>
               <span>{t.kind === 'order' ? '🧾 ' : ''}{tabTitle(t)}</span>

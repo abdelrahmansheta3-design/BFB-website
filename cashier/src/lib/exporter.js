@@ -40,6 +40,24 @@ export function exportPdf(title, subtitle, sections) {
   try { window.print(); } catch { done(); }
 }
 
+// طباعة إيصال شيك + إيصال إيداع ورا بعض (عشان يتدبّسوا سوا بعد الطباعة)
+export function printChequeDeposit({ who, amount, reference, chequeType, dueDate, paidAt, note }) {
+  const money = (n) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-US');
+  const today = new Date().toLocaleDateString('ar-AE-u-nu-latn', { dateStyle: 'long' });
+  const slip = (label) => `
+    <div class="pr-head"><img src="logo.jpg" alt="" /><div><h1>${esc(label)}</h1><p>${esc(who || '')}</p></div><span>${today}</span></div>
+    <table><tbody>
+      <tr><td>رقم الشيك</td><td><b>${esc(reference || '—')}</b></td></tr>
+      <tr><td>نوع الشيك</td><td>${chequeType === 'pdc' ? 'آجل (PDC)' : 'فوري (CPC)'}</td></tr>
+      ${chequeType === 'pdc' ? `<tr><td>تاريخ الاستحقاق</td><td>${esc(dueDate || '—')}</td></tr>` : ''}
+      <tr><td>المبلغ</td><td><b>${money(amount)}</b></td></tr>
+      <tr><td>تاريخ القيد</td><td>${esc(paidAt || '')}</td></tr>
+      ${note ? `<tr><td>ملاحظة</td><td>${esc(note)}</td></tr>` : ''}
+    </tbody></table>
+    <p style="margin-top:30px">التوقيع: ________________________</p>`;
+  printHtml(`<div class="chq-slip">${slip('إيصال شيك')}</div><div class="chq-slip" style="page-break-before:always">${slip('إيصال إيداع')}</div>`, { cls: 'chq' });
+}
+
 // طباعة HTML جاهز (ملصقات...). pageSize مثلًا 'A6' — بنضيف @page مؤقتًا وبنشيله بعد الطباعة.
 export function printHtml(html, { pageSize = 'A4', cls = '' } = {}) {
   document.getElementById('print-root')?.remove(); document.getElementById('print-page')?.remove();

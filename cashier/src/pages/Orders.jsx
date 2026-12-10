@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { DEFAULT_PACKAGES, customerStats, addDays, boxCount, dateShort, iso, money, paidOf, PAY, safeUrl, STATUS, timeOnly } from '../lib/util.js';
+import { printChequeDeposit } from '../lib/exporter.js';
 import { Badge, ChequeFields, Empty, Field, Modal } from '../ui.jsx';
 import LabelsModal from './Labels.jsx';
 import { CustomerForm } from './Customers.jsx';
@@ -202,7 +203,7 @@ function PayPanel({ order }) {
         <div className="kpi"><small>الباقي</small><b className={left > 0 ? 'bad-t' : ''}>{money(left)}</b></div>
       </div>
       <h3>الدفعات</h3>
-      {pays.length === 0 ? <p className="muted small">لسه مفيش دفعات</p> : <table><tbody>{pays.map((x) => <tr key={x.id}><td>{dateShort(x.paid_at)}</td><td>{PAY[x.method]}{x.method === 'cheque' && <div className="muted small">{x.cheque_type === 'pdc' ? `آجل · ${x.cheque_due_date ? dateShort(x.cheque_due_date) : ''}` : 'فوري'}{x.deposited && ' · اتودع'}</div>}</td><td className="muted small">{x.reference || x.notes}</td><td className="num b">{money(x.amount)}</td><td><div className="row" style={{ justifyContent: 'flex-end' }}>{x.method === 'cheque' && !x.deposited && <button className="btn sm" onClick={() => act(() => api.saveRow('payments', { id: x.id, deposited: true, deposited_at: iso() }), 'اتسجّل الإيداع ✓')}>تسجيل إيداع</button>}<button className="btn sm ghost bad" onClick={() => confirm('تمسح الدفعة؟') && act(() => api.deleteRow('payments', x.id))}>✕</button></div></td></tr>)}</tbody></table>}
+      {pays.length === 0 ? <p className="muted small">لسه مفيش دفعات</p> : <table><tbody>{pays.map((x) => <tr key={x.id}><td>{dateShort(x.paid_at)}</td><td>{PAY[x.method]}{x.method === 'cheque' && <div className="muted small">{x.cheque_type === 'pdc' ? `آجل · ${x.cheque_due_date ? dateShort(x.cheque_due_date) : ''}` : 'فوري'}{x.deposited && ' · اتودع'}</div>}</td><td className="muted small">{x.reference || x.notes}</td><td className="num b">{money(x.amount)}</td><td><div className="row" style={{ justifyContent: 'flex-end' }}>{x.method === 'cheque' && !x.deposited && <button className="btn sm" onClick={() => act(() => api.saveRow('payments', { id: x.id, deposited: true, deposited_at: iso() }).then(() => printChequeDeposit({ who: `أوردر #${order.order_no}`, amount: x.amount, reference: x.reference, chequeType: x.cheque_type, dueDate: x.cheque_due_date, paidAt: x.paid_at })), 'اتسجّل الإيداع ✓')}>تسجيل إيداع</button>}<button className="btn sm ghost bad" onClick={() => confirm('تمسح الدفعة؟') && act(() => api.deleteRow('payments', x.id))}>✕</button></div></td></tr>)}</tbody></table>}
       <div className="form" style={{ marginTop: 10 }}>
         <Field label="مبلغ"><input type="number" value={p.amount} onChange={(e) => setP({ ...p, amount: e.target.value })} /></Field>
         <Field label="الطريقة"><select value={p.method} onChange={(e) => setP({ ...p, method: e.target.value })}><option value="cash">كاش</option><option value="transfer">تحويل</option><option value="cheque">شيك</option><option value="card">كارت</option></select></Field>
@@ -225,7 +226,7 @@ function PayPanel({ order }) {
 }
 
 export default function Orders() {
-  const { data, openOrder, newOrder, readOnly } = useApp();
+  const { data, openOrder, newOrder, readOnly, t } = useApp();
   const [q, setQ] = useState(''); const [st, setSt] = useState('all'); const [scope, setScope] = useState('upcoming');
   const today = iso();
   const rows = useMemo(() => data.orders.filter((o) => {
@@ -237,20 +238,20 @@ export default function Orders() {
   }).sort((a, b) => scope === 'past' ? b.delivery_date.localeCompare(a.delivery_date) : a.delivery_date.localeCompare(b.delivery_date) || (a.delivery_time || '').localeCompare(b.delivery_time || '')), [data, q, st, scope, today]);
   return (
     <>
-      <div className="top"><h1>الأوردرات</h1><span className="sp" />{!readOnly && <button className="btn pri lg" onClick={newOrder}>+ أوردر جديد</button>}</div>
+      <div className="top"><h1>{t('الأوردرات')}</h1><span className="sp" />{!readOnly && <button className="btn pri lg" onClick={newOrder}>{t('+ أوردر جديد')}</button>}</div>
       <div className="row" style={{ marginBottom: 14 }}>
-        <div className="tabs" style={{ margin: 0 }}>{[['upcoming', 'القادمة'], ['past', 'السابقة'], ['all', 'الكل']].map(([k, l]) => <button key={k} className={'tab' + (scope === k ? ' on' : '')} onClick={() => setScope(k)}>{l}</button>)}</div>
-        <select value={st} onChange={(e) => setSt(e.target.value)} style={{ width: 150 }}><option value="all">كل الحالات</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-        <input placeholder="بحث بالاسم / الشركة / الرقم" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 280 }} />
+        <div className="tabs" style={{ margin: 0 }}>{[['upcoming', 'القادمة'], ['past', 'السابقة'], ['all', 'الكل']].map(([k, l]) => <button key={k} className={'tab' + (scope === k ? ' on' : '')} onClick={() => setScope(k)}>{t(l)}</button>)}</div>
+        <select value={st} onChange={(e) => setSt(e.target.value)} style={{ width: 150 }}><option value="all">{t('كل الحالات')}</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}</select>
+        <input placeholder={t('بحث بالاسم / الشركة / الرقم')} value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 280 }} />
       </div>
       <div className="card tw">
-        {rows.length === 0 ? <Empty>مفيش أوردرات</Empty> : <table><thead><tr><th>#</th><th>التسليم</th><th>العميل</th><th className="num">بوكسات</th><th className="num">الإجمالي</th><th>الدفع</th><th>باسم</th><th>الحالة</th></tr></thead><tbody>
+        {rows.length === 0 ? <Empty>{t('مفيش أوردرات')}</Empty> : <table><thead><tr><th>{t('#')}</th><th>{t('التسليم')}</th><th>{t('العميل')}</th><th className="num">{t('بوكسات')}</th><th className="num">{t('الإجمالي')}</th><th>{t('الدفع')}</th><th>{t('باسم')}</th><th>{t('الحالة')}</th></tr></thead><tbody>
           {rows.map((o) => { const paid = paidOf(data, o.id); const pk = paid >= o.total - 0.01 ? ['مدفوع', 'ok'] : paid > 0 ? ['جزئي', 'warn'] : ['غير مدفوع', 'bad']; return (
             <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => openOrder(o.id)}>
               <td className="muted">{o.order_no}</td><td>{dateShort(o.delivery_date)} <span className="muted small">{timeOnly(o.delivery_time)}</span></td>
               <td><b>{o.company || o.customer_name}</b>{o.company && <div className="muted small">{o.customer_name}</div>}</td>
-              <td className="num">{boxCount(o)}</td><td className="num b">{money(o.total)}</td><td><Badge kind={pk[1]}>{pk[0]}</Badge></td>
-              <td className="small">{o.attributed_to}</td><td><Badge kind={o.status === 'delivered' ? 'ok' : o.status === 'cancelled' ? 'gray' : ''}>{STATUS[o.status]}</Badge></td>
+              <td className="num">{boxCount(o)}</td><td className="num b">{money(o.total)}</td><td><Badge kind={pk[1]}>{t(pk[0])}</Badge></td>
+              <td className="small">{o.attributed_to}</td><td><Badge kind={o.status === 'delivered' ? 'ok' : o.status === 'cancelled' ? 'gray' : ''}>{t(STATUS[o.status])}</Badge></td>
             </tr>); })}
         </tbody></table>}
       </div>

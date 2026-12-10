@@ -16,6 +16,17 @@ const EN = {
   'إجمالي البوكسات': 'Total boxes', 'عدد الأوردرات': 'Orders', 'جاهز / اتسلّم': 'Ready / delivered',
   'كام بوكس من كل نوع': 'Boxes by type', 'الخامات المطلوبة للتحضير': 'Materials needed today',
   '+ أوردر جديد': '+ New order', '+ استلام': '+ Receive', '🏷 ملصق QR': '🏷 QR label',
+  'طباعة الصفحة': 'Print page',
+  // صفحة الأوردرات
+  'القادمة': 'Upcoming', 'السابقة': 'Past', 'كل الحالات': 'All statuses',
+  'بحث بالاسم / الشركة / الرقم': 'Search by name / company / number', 'مفيش أوردرات': 'No orders',
+  '#': '#', 'التسليم': 'Delivery', 'العميل': 'Customer', 'بوكسات': 'Boxes', 'الإجمالي': 'Total',
+  'الدفع': 'Payment', 'باسم': 'Attributed to', 'الحالة': 'Status',
+  'مدفوع': 'Paid', 'جزئي': 'Partial', 'غير مدفوع': 'Unpaid',
+  // حالات الأوردر
+  'جديد': 'New', 'بيتحضّر': 'Preparing', 'جاهز': 'Ready', 'اتسلّم': 'Delivered', 'ملغي': 'Cancelled',
+  // الدفع
+  'كاش': 'Cash', 'تحويل': 'Transfer', 'شيك': 'Cheque', 'كارت': 'Card', 'أخرى': 'Other', 'آجل': 'Credit',
 };
 export const SUPPORTED = ['ar', 'en'];
 const LangCtx = createContext({ lang: 'ar', t: (s) => s, setLang: () => {} });

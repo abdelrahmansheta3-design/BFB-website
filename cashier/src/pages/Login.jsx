@@ -2,11 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api, isDemo } from '../lib/api.js';
 import { Field } from '../ui.jsx';
 import { useLang } from '../lib/i18n.jsx';
+import { ls } from '../lib/store.js';
 
+const LAST_EMAIL = 'bfb_last_email';
 // دخول بالإيميل + كود من ٦ أرقام (OTP). الرسالة واحدة سواء الإيميل مسموح أو لأ.
 export default function Login({ onDone }) {
   const { t } = useLang();
-  const [step, setStep] = useState('email'); const [email, setEmail] = useState(''); const [code, setCode] = useState('');
+  const [step, setStep] = useState('email'); const [email, setEmail] = useState(() => ls.get(LAST_EMAIL) || ''); const [code, setCode] = useState('');
   const [err, setErr] = useState(''); const [info, setInfo] = useState(''); const [busy, setBusy] = useState(false);
   const [demoCode, setDemoCode] = useState(''); const [wait, setWait] = useState(0);
   const codeRef = useRef(null);
@@ -18,6 +20,7 @@ export default function Login({ onDone }) {
     try {
       const r = await api.requestCode(email);
       if (r.demoError) { setErr(r.demoError); return; }
+      ls.set(LAST_EMAIL, email.trim().toLowerCase());
       setInfo(r.message); setDemoCode(r.demoCode || ''); setStep('code'); setCode(''); setWait(30);
     } catch (x) { setErr(x.message); } finally { setBusy(false); }
   };

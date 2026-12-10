@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { PAY, addDays, customerStats, dateShort, iso, money, paidOf, STATUS, timeOnly } from '../lib/util.js';
-import { exportPdf, exportXlsx } from '../lib/exporter.js';
+import { exportPdf, exportXlsx, printChequeDeposit } from '../lib/exporter.js';
 import { Badge, ChequeFields, Empty, Field, Modal } from '../ui.jsx';
 
 export function CustomerForm({ c, preset, onClose, onSaved }) {
@@ -88,7 +88,7 @@ function CustomerAccount({ c, onBack, onEdit }) {
           return <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => openOrder(o.id)}><td className="muted">{o.order_no}</td><td>{dateShort(o.delivery_date)} <span className="muted small">{timeOnly(o.delivery_time)}</span></td><td><Badge kind={o.status === 'delivered' ? 'ok' : ''}>{STATUS[o.status]}</Badge></td><td className="num">{money(o.total)}</td><td className="num ok-t">{money(pd)}</td><td className={'num b ' + (rem ? 'bad-t' : '')}>{money(rem)}</td>
             <td>{rem <= 0.004 ? <Badge kind="ok">مدفوع</Badge> : o.payment_method === 'credit' || due ? <Badge kind={due && due < today ? 'bad' : 'warn'}>كريديت{due ? ` · ${dateShort(due)}` : ''}</Badge> : <Badge kind="bad">غير مدفوع</Badge>}</td></tr>; })}
       </tbody></table>}</div>
-      {pays.length > 0 && <div className="card tw"><h3>الدفعات</h3><table><tbody>{pays.map((p) => <tr key={p.id}><td className="small">{dateShort(p.paid_at)}</td><td>{PAY[p.method] || p.method}{p.method === 'cheque' && <div className="muted small">{p.cheque_type === 'pdc' ? `آجل${p.cheque_due_date ? ` · ${dateShort(p.cheque_due_date)}` : ''}` : 'فوري'}{p.deposited && ' · اتودع'}</div>}</td><td className="muted small">{p.reference || p.notes}</td><td className="num b">{money(p.amount)}</td><td>{p.method === 'cheque' && !p.deposited && !readOnly && <button className="btn sm" onClick={() => act(() => api.saveRow('payments', { id: p.id, deposited: true, deposited_at: iso() }), 'اتسجّل الإيداع ✓')}>تسجيل إيداع</button>}</td></tr>)}</tbody></table></div>}
+      {pays.length > 0 && <div className="card tw"><h3>الدفعات</h3><table><tbody>{pays.map((p) => <tr key={p.id}><td className="small">{dateShort(p.paid_at)}</td><td>{PAY[p.method] || p.method}{p.method === 'cheque' && <div className="muted small">{p.cheque_type === 'pdc' ? `آجل${p.cheque_due_date ? ` · ${dateShort(p.cheque_due_date)}` : ''}` : 'فوري'}{p.deposited && ' · اتودع'}</div>}</td><td className="muted small">{p.reference || p.notes}</td><td className="num b">{money(p.amount)}</td><td>{p.method === 'cheque' && !p.deposited && !readOnly && <button className="btn sm" onClick={() => act(() => api.saveRow('payments', { id: p.id, deposited: true, deposited_at: iso() }).then(() => printChequeDeposit({ who: c.company || c.name, amount: p.amount, reference: p.reference, chequeType: p.cheque_type, dueDate: p.cheque_due_date, paidAt: p.paid_at })), 'اتسجّل الإيداع ✓')}>تسجيل إيداع</button>}</td></tr>)}</tbody></table></div>}
       {c.notes && <div className="note" style={{ marginTop: 12 }}>📝 {c.notes}</div>}
       {collect && <CollectModal c={c} orders={st.orders} onClose={() => setCollect(false)} />}
     </>

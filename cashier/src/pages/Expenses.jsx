@@ -4,7 +4,7 @@ import { api } from '../lib/api.js';
 import { PAY_EXP, SUPPLIER_KINDS, addDays, dateShort, fmtQty, getGroups, groupOf, iso, matCostPerUnit, money, num, unitOptions, UNIT } from '../lib/util.js';
 import { PayModal, dueBadge, matLabel } from './Suppliers.jsx';
 import { specsText } from '../lib/util.js';
-import { exportPdf, exportXlsx } from '../lib/exporter.js';
+import { exportPdf, exportXlsx, printChequeDeposit } from '../lib/exporter.js';
 import { Badge, ChequeFields, Empty, Field, Modal } from '../ui.jsx';
 
 const METHODS = ['cash', 'transfer', 'cheque', 'card'];
@@ -194,7 +194,7 @@ export default function Expenses() {
           <td className="small">{x.description}{x.material_id && <div className="muted">{matLabel(data, x)}</div>}{x.meta?.platform && <div className="muted">{x.meta.platform}{x.meta.campaign ? ` · ${x.meta.campaign}` : ''}</div>}{x.payment_method === 'cheque' && <div className="muted">🧾 {x.cheque_type === 'pdc' ? `شيك آجل${x.cheque_due_date ? ` · ${dateShort(x.cheque_due_date)}` : ''}` : 'شيك فوري'}{x.deposited && ' · اتودع'}</div>}</td>
           <td className="small">{sup(x.supplier_id)?.name}</td><td className="num b">{money(x.amount)}</td>
           <td className="num">{x.remaining > 0 ? <><b className="bad-t">{money(x.remaining)}</b><div>{dueBadge(x, today, days)}</div></> : <Badge kind="ok">مدفوع</Badge>}</td>
-          <td><div className="row" style={{ justifyContent: 'flex-end' }}>{x.payment_method === 'cheque' && !x.deposited && !readOnly && <button className="btn sm" onClick={() => act(() => api.saveRow('expenses', { id: x.id, deposited: true, deposited_at: iso() }), 'اتسجّل الإيداع ✓')}>تسجيل إيداع</button>}{x.remaining > 0 && !readOnly && <button className="btn sm ok" onClick={() => setPay({ list: [x], title: `دفع: ${x.category}` })}>ادفع</button>}{!readOnly && <button className="btn sm" onClick={() => setForm(x)}>تعديل</button>}</div></td></tr>)}
+          <td><div className="row" style={{ justifyContent: 'flex-end' }}>{x.payment_method === 'cheque' && !x.deposited && !readOnly && <button className="btn sm" onClick={() => act(() => api.saveRow('expenses', { id: x.id, deposited: true, deposited_at: iso() }).then(() => printChequeDeposit({ who: sup(x.supplier_id)?.name || x.category, amount: x.amount, reference: x.reference, chequeType: x.cheque_type, dueDate: x.cheque_due_date, paidAt: x.expense_date })), 'اتسجّل الإيداع ✓')}>تسجيل إيداع</button>}{x.remaining > 0 && !readOnly && <button className="btn sm ok" onClick={() => setPay({ list: [x], title: `دفع: ${x.category}` })}>ادفع</button>}{!readOnly && <button className="btn sm" onClick={() => setForm(x)}>تعديل</button>}</div></td></tr>)}
       </tbody></table>}</div>
 
       {form !== undefined && <ExpenseForm e={form?.id ? form : null} preset={form?.preset} onClose={() => setForm(undefined)} />}
