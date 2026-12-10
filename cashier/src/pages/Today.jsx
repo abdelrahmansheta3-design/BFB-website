@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { addDays, boxCount, dayLabel, dayShort, fmtQty, iso, num, safeUrl, NEXT, NEXT_LABEL, paidOf, STATUS, timeOnly, UNIT, money } from '../lib/util.js';
+import { addDays, boxCount, capacityByDate, dayLabel, dayShort, fmtQty, iso, materialBoxYield, num, safeUrl, NEXT, NEXT_LABEL, paidOf, STATUS, timeOnly, UNIT, money } from '../lib/util.js';
 import { Badge, Empty } from '../ui.jsx';
 import LabelsModal from './Labels.jsx';
 
@@ -61,11 +61,18 @@ export default function Today() {
   }, [orders, data]);
   const [showNeed, setShowNeed] = useState(false);
   const shortCount = need.filter((n) => n.short).length;
+  const [capDate, setCapDate] = useState(addDays(today, 2));
+  const cap = useMemo(() => capacityByDate(data, capDate), [data, capDate]);
 
   return (
     <>
       <div className="top"><h1>{day === today ? t('النهاردة') : t('الأوردرات')} — {dayLabel(day)}</h1><span className="sp" />{orders.length > 0 && <button className="btn" onClick={() => setLabels(orders)}>🖨 {t('البوكسات')==='البوكسات'?'ملصقات اليوم':'Today\'s labels'} ({orders.length})</button>}<input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ width: 160 }} /></div>
-      {alerts.low.length > 0 && <div className="banner warn">⚠️ <span>{alerts.low.length} صنف في المخزون قرّب يخلص أو خلص</span><span className="sp" /><button className="btn sm" onClick={() => go('inventory')}>شوفهم</button></div>}
+      {alerts.low.length > 0 && <div className="banner warn" style={{ display: 'block' }}>⚠️ <b>{alerts.low.length} صنف في المخزون قرّب يخلص أو خلص:</b>
+        <ul style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>{alerts.low.slice(0, 6).map((m) => {
+          const y = materialBoxYield(data, m);
+          return <li key={m.id}>{m.name}: باقي <b>{fmtQty(m.stock, m.unit)}</b>{y.length > 0 && <> — كافية لـ {y.map((x) => `${num(x.count)} ${x.box.name}`).join(' · ')}</>}</li>;
+        })}</ul>
+        <button className="btn sm" style={{ marginTop: 8 }} onClick={() => go('inventory')}>شوف كل المخزون</button></div>}
       {isAdmin && alerts.dueToday.length + alerts.overdue.length > 0 && <div className="banner bad">💰 <span>{alerts.dueToday.length} مستحق النهاردة · {alerts.overdue.length} متأخر</span><span className="sp" /><button className="btn sm" onClick={() => go('dues')}>المدفوعات</button></div>}
       {isAdmin && alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length > 0 && <div className="banner bad">🧾 <span>{alerts.supToday.length > 0 ? <b>ادفع النهاردة لـ {alerts.supToday.length} مورد · </b> : null}{alerts.supOver.length > 0 ? `${alerts.supOver.length} متأخر · ` : ''}{alerts.supSoon.length > 0 ? `${alerts.supSoon.length} قرّب ميعاده` : ''}</span><span className="sp" /><button className="btn sm" onClick={() => go('suppliers')}>حساب الموردين</button></div>}
       {isAdmin && alerts.devicePending.length > 0 && <div className="banner bad">🔐 <span>{alerts.devicePending.length} جهاز جديد بيطلب موافقة دخول</span><span className="sp" /><button className="btn sm" onClick={() => go('team')}>المستخدمين</button></div>}
@@ -91,6 +98,17 @@ export default function Today() {
         {showNeed && <div className="tw" style={{ marginTop: 10 }}><table><thead><tr><th>الخامة</th><th className="num">المطلوب</th><th className="num">المتاح</th></tr></thead><tbody>
           {need.map(({ mat, q, short }) => <tr key={mat.id}><td>{mat.name}</td><td className="num">{fmtQty(q, mat.unit)}</td><td className={'num ' + (short ? 'bad-t b' : '')}>{fmtQty(mat.stock, mat.unit)}</td></tr>)}
         </tbody></table></div>}
+      </div>}
+      {isAdmin && <div className="card" style={{ marginBottom: 14 }}>
+        <div className="row"><h3 style={{ margin: 0 }}>طاقة الإنتاج</h3><span className="muted small">كام بوكس لسه ممكن تعد بيه لحد تاريخ معيّن، مع الأخذ في الاعتبار كل الأوردرات المحجوزة قبله (وبافتراض مفيش توريد جديد)</span><span className="sp" /><input type="date" value={capDate} min={today} onChange={(e) => e.target.value && setCapDate(e.target.value)} style={{ width: 160 }} /></div>
+        <div className="grid g3" style={{ marginTop: 10 }}>
+          {cap.boxes.map(({ box, max, bottleneck }) => (
+            <div key={box.id} className={'kpi' + (max <= 0 ? ' hl' : '')}>
+              <small>{box.name}</small><b className={max <= 0 ? 'bad-t' : ''}>{max == null ? '—' : num(Math.max(max, 0))}</b>
+              {bottleneck && max <= 20 && <div className="muted small">الحد: {bottleneck.name}</div>}
+            </div>
+          ))}
+        </div>
       </div>}
       <div className="grid">
         {orders.length === 0 ? <Empty>مفيش أوردرات في اليوم ده</Empty> : orders.map((o) => <OrderCard key={o.id} o={o} onOpen={(x) => openOrder(x.id)} onLabel={(x) => setLabels([x])} />)}

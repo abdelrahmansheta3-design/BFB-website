@@ -89,6 +89,36 @@ export function unitOptions(m) {
 }
 export const specsText = (m) => Object.entries(m.specs || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(' · ');
 
+// كام بوكس تقدر تعمل بالكمية المتاحة دلوقتي من خامة معيّنة؟ (بيدوّر على كل البوكسات اللي الخامة دي داخلة فيها)
+export function materialBoxYield(d, m) {
+  return (d.box_items || []).filter((bi) => bi.material_id === m.id).map((bi) => {
+    const box = d.boxes.find((b) => b.id === bi.box_id);
+    return { box, count: Number(bi.qty) > 0 ? Math.floor(Number(m.stock) / Number(bi.qty)) : null };
+  }).filter((x) => x.box);
+}
+
+// طاقة الإنتاج لحد تاريخ معيّن: المخزون الحالي ناقص استهلاك كل الأوردرات (غير الملغية واللي لسه ما اتخصمتش من المخزون)
+// اللي تسليمها لحد التاريخ ده — بافتراض مفيش توريد جديد. بترجع لكل بوكس أعلى عدد لسه ممكن تعد بيه.
+export function capacityByDate(d, targetDate) {
+  const pending = d.orders.filter((o) => o.status !== 'cancelled' && !o.stock_consumed && o.delivery_date <= targetDate);
+  const used = {};
+  for (const o of pending) for (const oi of o.order_items || []) {
+    for (const bi of (d.box_items || []).filter((x) => x.box_id === oi.box_id)) {
+      used[bi.material_id] = (used[bi.material_id] || 0) + Number(bi.qty) * Number(oi.qty);
+    }
+  }
+  const remaining = {}; d.materials.forEach((m) => { remaining[m.id] = Number(m.stock) - (used[m.id] || 0); });
+  const boxes = d.boxes.filter((b) => b.active).map((b) => {
+    const items = (d.box_items || []).filter((bi) => bi.box_id === b.id);
+    const counts = items.map((bi) => Number(bi.qty) > 0 ? Math.floor(remaining[bi.material_id] / Number(bi.qty)) : Infinity);
+    const max = counts.length ? Math.max(Math.min(...counts), 0) : null;
+    const bottleneck = items.length && counts.length ? items[counts.indexOf(Math.min(...counts))] : null;
+    const bm = bottleneck ? d.materials.find((m) => m.id === bottleneck.material_id) : null;
+    return { box: b, max, bottleneck: bm };
+  });
+  return { boxes, remaining };
+}
+
 // رابط آمن للعرض كـhref: http/https بس. أي حاجة تانية (javascript:, data:, ...) بترجع فاضية.
 export function safeUrl(u) {
   const s = String(u ?? '').trim(); if (!s) return '';

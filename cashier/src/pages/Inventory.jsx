@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { CAT, specsText, dateTime, fmtQty, matCostPerUnit, money, num, stockState, UNIT } from '../lib/util.js';
+import { CAT, materialBoxYield, specsText, dateTime, fmtQty, matCostPerUnit, money, num, stockState, UNIT } from '../lib/util.js';
 import { Badge, Empty, Field, Modal } from '../ui.jsx';
 
 function Receive({ m, onClose }) {
@@ -83,22 +83,24 @@ export default function Inventory() {
       </div>
       {tab === 'stock' && <input placeholder="🔍 دوّر على خامة…" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 12, maxWidth: 360 }} />}
       {tab === 'stock' && !isAdmin ? <div className="mcards">
-        {list.map((m) => { const st = stockState(m); return (
+        {list.map((m) => { const st = stockState(m); const yields = materialBoxYield(data, m); return (
           <div key={m.id} className={'mcard ' + st}>
             <div className="mn">{m.name}{specsText(m) && <small className="muted" style={{ display: 'block', fontWeight: 400 }}>{specsText(m)}</small>}</div>
             <div className="mq">{fmtQty(m.stock, m.unit)}</div>
+            {yields.length > 0 && <div className="muted small">{yields.map((y) => `${y.box.name} ${num(y.count)}`).join(' · ')}</div>}
             <div>{st === 'out' ? <Badge kind="bad">خلص</Badge> : st === 'low' ? <Badge kind="warn">قرّب يخلص</Badge> : <Badge kind="ok">تمام</Badge>}</div>
             <button className="btn pri" onClick={() => setRec(m)}>+ استلام</button>
           </div>); })}
       </div> : tab === 'stock' ? <div className="card tw">
-        {list.length === 0 ? <Empty>مفيش خامات</Empty> : <table><thead><tr><th>الخامة</th><th className="num">المتاح</th><th className="num">حد التنبيه</th><th>الحالة</th>{isAdmin && <th className="num">متوسط التكلفة</th>}<th /></tr></thead><tbody>
-          {list.map((m) => { const s = stockState(m); return (
+        {list.length === 0 ? <Empty>مفيش خامات</Empty> : <table><thead><tr><th>الخامة</th><th className="num">المتاح</th><th className="num">حد التنبيه</th><th>الحالة</th>{isAdmin && <th className="num">متوسط التكلفة</th>}<th>كام بوكس تعمل بيها</th><th /></tr></thead><tbody>
+          {list.map((m) => { const s = stockState(m); const yields = materialBoxYield(data, m); return (
             <tr key={m.id} style={{ opacity: m.active ? 1 : .5 }}>
               <td><b>{m.name}</b>{m.category === 'packaging' && <> <Badge kind="gray">تغليف</Badge></>}{specsText(m) && <div className="muted small">{specsText(m)}</div>}</td>
               <td className={'num b ' + (s === 'out' ? 'bad-t' : s === 'low' ? 'warn-t' : '')}>{fmtQty(m.stock, m.unit)}</td>
               <td className="num muted">{m.min_stock ? fmtQty(m.min_stock, m.unit) : '—'}</td>
               <td>{s === 'out' ? <Badge kind="bad">خلص</Badge> : s === 'low' ? <Badge kind="warn">قرّب يخلص</Badge> : <Badge kind="ok">تمام</Badge>}</td>
               {isAdmin && <td className="num muted small">{money(matCostPerUnit(m) * (m.unit === 'pcs' ? 1 : 1000))} / {m.unit === 'pcs' ? 'قطعة' : m.unit === 'g' ? 'كجم' : 'لتر'}{Number(m.last_cost) > 0 && <div>آخر شراء: {money(Number(m.last_cost) * (m.unit === 'pcs' ? 1 : 1000))}</div>}</td>}
+              <td className="small muted">{yields.length === 0 ? '—' : yields.map((y) => `${y.box.name} ${num(y.count)}`).join(' · ')}</td>
               <td><div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn sm pri" onClick={() => setRec(m)}>+ استلام</button>{isAdmin && <button className="btn sm" onClick={() => setEdit(m)}>تعديل</button>}</div></td>
             </tr>); })}
         </tbody></table>}
