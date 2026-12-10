@@ -41,7 +41,7 @@ export function OrderCard({ o, onOpen, onLabel }) {
 }
 
 export default function Today() {
-  const { data, isAdmin, alerts, go, openOrder } = useApp();
+  const { data, isAdmin, alerts, go, openOrder, t } = useApp();
   const [day, setDay] = useState(iso());
   const [labels, setLabels] = useState(null);
   const today = iso();
@@ -64,7 +64,7 @@ export default function Today() {
 
   return (
     <>
-      <div className="top"><h1>{day === today ? 'النهاردة' : 'أوردرات'} — {dayLabel(day)}</h1><span className="sp" />{orders.length > 0 && <button className="btn" onClick={() => setLabels(orders)}>🖨 ملصقات اليوم ({orders.length})</button>}<input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ width: 160 }} /></div>
+      <div className="top"><h1>{day === today ? t('النهاردة') : t('الأوردرات')} — {dayLabel(day)}</h1><span className="sp" />{orders.length > 0 && <button className="btn" onClick={() => setLabels(orders)}>🖨 {t('البوكسات')==='البوكسات'?'ملصقات اليوم':'Today\'s labels'} ({orders.length})</button>}<input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ width: 160 }} /></div>
       {alerts.low.length > 0 && <div className="banner warn">⚠️ <span>{alerts.low.length} صنف في المخزون قرّب يخلص أو خلص</span><span className="sp" /><button className="btn sm" onClick={() => go('inventory')}>شوفهم</button></div>}
       {isAdmin && alerts.dueToday.length + alerts.overdue.length > 0 && <div className="banner bad">💰 <span>{alerts.dueToday.length} مستحق النهاردة · {alerts.overdue.length} متأخر</span><span className="sp" /><button className="btn sm" onClick={() => go('dues')}>المدفوعات</button></div>}
       {isAdmin && alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length > 0 && <div className="banner bad">🧾 <span>{alerts.supToday.length > 0 ? <b>ادفع النهاردة لـ {alerts.supToday.length} مورد · </b> : null}{alerts.supOver.length > 0 ? `${alerts.supOver.length} متأخر · ` : ''}{alerts.supSoon.length > 0 ? `${alerts.supSoon.length} قرّب ميعاده` : ''}</span><span className="sp" /><button className="btn sm" onClick={() => go('suppliers')}>حساب الموردين</button></div>}
@@ -78,16 +78,16 @@ export default function Today() {
         ))}
       </div>
       <div className="grid g3" style={{ marginBottom: 14 }}>
-        <div className="kpi hl"><small>إجمالي البوكسات</small><b>{totalBoxes}</b></div>
-        <div className="kpi"><small>عدد الأوردرات</small><b>{orders.length}</b></div>
-        <div className="kpi"><small>جاهز / اتسلّم</small><b>{orders.filter((o) => ['ready', 'delivered'].includes(o.status)).length}<span className="muted" style={{ fontSize: 16 }}> / {orders.length}</span></b></div>
+        <div className="kpi hl"><small>{t('إجمالي البوكسات')}</small><b>{totalBoxes}</b></div>
+        <div className="kpi"><small>{t('عدد الأوردرات')}</small><b>{orders.length}</b></div>
+        <div className="kpi"><small>{t('جاهز / اتسلّم')}</small><b>{orders.filter((o) => ['ready', 'delivered'].includes(o.status)).length}<span className="muted" style={{ fontSize: 16 }}> / {orders.length}</span></b></div>
       </div>
       {perBox.length > 0 && <div className="card" style={{ marginBottom: 14 }}>
-        <h3>كام بوكس من كل نوع</h3>
+        <h3>{t('كام بوكس من كل نوع')}</h3>
         <div className="chips">{perBox.map(([n, q]) => <span key={n} className="chip"><b>{q}</b> × {n}</span>)}</div>
       </div>}
       {need.length > 0 && <div className="card" style={{ marginBottom: 14 }}>
-        <div className="row"><h3 style={{ margin: 0 }}>الخامات المطلوبة للتحضير</h3>{shortCount > 0 ? <Badge kind="bad">{shortCount} ناقص</Badge> : <Badge kind="ok">المخزون يكفي</Badge>}<span className="sp" /><button className="btn sm" onClick={() => setShowNeed(!showNeed)}>{showNeed ? 'إخفاء' : 'عرض'}</button></div>
+        <div className="row"><h3 style={{ margin: 0 }}>{t('الخامات المطلوبة للتحضير')}</h3>{shortCount > 0 ? <Badge kind="bad">{shortCount} ناقص</Badge> : <Badge kind="ok">المخزون يكفي</Badge>}<span className="sp" /><button className="btn sm" onClick={() => setShowNeed(!showNeed)}>{showNeed ? 'إخفاء' : 'عرض'}</button></div>
         {showNeed && <div className="tw" style={{ marginTop: 10 }}><table><thead><tr><th>الخامة</th><th className="num">المطلوب</th><th className="num">المتاح</th></tr></thead><tbody>
           {need.map(({ mat, q, short }) => <tr key={mat.id}><td>{mat.name}</td><td className="num">{fmtQty(q, mat.unit)}</td><td className={'num ' + (short ? 'bad-t b' : '')}>{fmtQty(mat.stock, mat.unit)}</td></tr>)}
         </tbody></table></div>}

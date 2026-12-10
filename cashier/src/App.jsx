@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useLang } from './lib/i18n.jsx';
 import { api, isDemo } from './lib/api.js';
 import { iso, addDays, enrich, stockState, ROLE } from './lib/util.js';
 import Login from './pages/Login.jsx';
@@ -133,7 +134,8 @@ export default function App() {
     return o ? `أوردر #${o.order_no}` : 'أوردر جديد';
   };
   const badge = (id) => id === 'inventory' ? alerts.low.length : id === 'dues' ? alerts.dueToday.length + alerts.overdue.length : id === 'suppliers' ? alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length : id === 'closings' ? alerts.closeDiff.length : id === 'team' ? alerts.devicePending.length : 0;
-  const ctx = { user, isAdmin, readOnly, data, settings, refresh, act, flash, alerts, go: openPage, openPage, openOrder, newOrder, closeTab, replaceTab };
+  const { lang, t, setLang } = useLang();
+  const ctx = { user, isAdmin, readOnly, data, settings, refresh, act, flash, alerts, go: openPage, openPage, openOrder, newOrder, closeTab, replaceTab, t, lang };
 
   return (
     <Ctx.Provider value={ctx}>
@@ -144,15 +146,16 @@ export default function App() {
           <nav className="nav">
             {pages.map((p) => (
               <a key={p.id} href="#" className={page === p.id ? 'on' : ''} onClick={(e) => { e.preventDefault(); openPage(p.id); }}>
-                <span className="ic">{p.ic}</span>{p.label}
+                <span className="ic">{p.ic}</span>{t(p.label)}
                 {badge(p.id) > 0 && <span className="badge red">{badge(p.id)}</span>}
               </a>
             ))}
-            <button className="only-m" onClick={() => (data && needsClose() ? setClosing(true) : doLogout())}><span className="ic">🚪</span>خروج</button>
+            <button className="only-m" onClick={() => (data && needsClose() ? setClosing(true) : doLogout())}><span className="ic">🚪</span>{t('خروج')}</button>
           </nav>
+          <div className="row" style={{ marginTop: 'auto' }}><button className="btn sm ghost" style={{ width: '100%' }} onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{lang === 'ar' ? 'English' : 'العربية'}</button></div>
           <div className="me">
             <b>{user.full_name}</b><span className="muted">{ROLE[user.role]}</span>
-            <button className="btn sm" onClick={() => (data && needsClose() ? setClosing(true) : doLogout())}>خروج</button>
+            <button className="btn sm" onClick={() => (data && needsClose() ? setClosing(true) : doLogout())}>{t('خروج')}</button>
           </div>
         </aside>
         <main className="main">

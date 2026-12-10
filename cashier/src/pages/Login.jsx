@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, isDemo } from '../lib/api.js';
 import { Field } from '../ui.jsx';
+import { useLang } from '../lib/i18n.jsx';
 
 // دخول بالإيميل + كود من ٦ أرقام (OTP). الرسالة واحدة سواء الإيميل مسموح أو لأ.
 export default function Login({ onDone }) {
+  const { t } = useLang();
   const [step, setStep] = useState('email'); const [email, setEmail] = useState(''); const [code, setCode] = useState('');
   const [err, setErr] = useState(''); const [info, setInfo] = useState(''); const [busy, setBusy] = useState(false);
   const [demoCode, setDemoCode] = useState(''); const [wait, setWait] = useState(0);
@@ -29,13 +31,13 @@ export default function Login({ onDone }) {
     <div className="login">
       <div className="card">
         <img src="logo.jpg" alt="BFB Breakfast Box" />
-        <h2>{step === 'email' ? 'أهلاً بيك' : 'اكتب الكود'}</h2>
+        <h2>{step === 'email' ? t('أهلاً بيك') : t('اكتب الكود')}</h2>
         <p className="muted small">{step === 'email' ? 'اكتب إيميلك وهيوصلك كود دخول' : <>الكود اتبعت لـ <b dir="ltr">{email}</b></>}</p>
         {step === 'email' ? (
           <form onSubmit={send}>
-            <Field label="الإيميل"><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" autoFocus required dir="ltr" placeholder="name@example.com" /></Field>
+            <Field label={t('الإيميل')}><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" autoFocus required dir="ltr" placeholder="name@example.com" /></Field>
             {err && <div className="banner bad">{err}</div>}
-            <button className="btn pri lg" disabled={busy || !email.includes('@')}>{busy ? '...' : 'ابعتلي الكود'}</button>
+            <button className="btn pri lg" disabled={busy || !email.includes('@')}>{busy ? '...' : t('ابعتلي الكود')}</button>
           </form>
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); if (code.length === 6) verify(code); }}>
@@ -43,7 +45,7 @@ export default function Login({ onDone }) {
             {isDemo && demoCode && <div className="banner warn" style={{ display: 'block', textAlign: 'center' }}>الكود (تجربة): <b style={{ fontSize: 22, letterSpacing: 4 }} dir="ltr">{demoCode}</b></div>}
             <input ref={codeRef} className="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => onCode(e.target.value)} placeholder="······" dir="ltr" />
             {err && <div className="banner bad">{err}</div>}
-            <button className="btn pri lg" disabled={busy || code.length !== 6}>{busy ? '...' : 'دخول'}</button>
+            <button className="btn pri lg" disabled={busy || code.length !== 6}>{busy ? '...' : t('دخول')}</button>
             <div className="row" style={{ justifyContent: 'center' }}>
               <button type="button" className="btn sm ghost" disabled={wait > 0 || busy} onClick={send}>{wait > 0 ? `ابعت الكود تاني (${wait})` : 'ابعت الكود تاني'}</button>
               <button type="button" className="btn sm ghost" onClick={() => { setStep('email'); setErr(''); setCode(''); setDemoCode(''); }}>غيّر الإيميل</button>
