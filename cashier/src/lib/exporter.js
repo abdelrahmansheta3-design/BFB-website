@@ -1,13 +1,17 @@
 import writeExcelFile from 'write-excel-file/browser';
 
+// بيانات مدخلة من موظفين (اسم عميل/مورد، وصف مصروف...) ممكن تبدأ بـ = أو + أو - أو @ وتتفسّر
+// كصيغة لما المالك يفتح الملف في Excel. بنحط علامة اقتباس قبلها فتتعامل كنص بس (حماية من حقن الصيغ).
+const safeCell = (v) => (typeof v === 'string' && /^[=+\-@]/.test(v) ? `'${v}` : v);
+
 // sheets: [{ name, rows: [[cell,...], ...], widths?: [..] }] — الصف الأول هيتعمل هيدر
 export async function exportXlsx(fileName, sheets) {
   const data = sheets.map((s) => ({
     sheet: s.name.slice(0, 30),
     columns: (s.widths || s.rows[0].map(() => 18)).map((width) => ({ width })),
     rightToLeft: true,
-    data: s.rows.map((row, ri) => row.map((v) => {
-      const isNum = typeof v === 'number';
+    data: s.rows.map((row, ri) => row.map((raw) => {
+      const v = safeCell(raw); const isNum = typeof v === 'number';
       const head = ri === 0 || (s.boldRows || []).includes(ri);
       return { value: v ?? '', type: isNum ? Number : String, fontWeight: head ? 'bold' : undefined, backgroundColor: ri === 0 ? '#F06101' : undefined, textColor: ri === 0 ? '#FFFFFF' : undefined, format: isNum && !Number.isInteger(v) ? '#,##0.00' : undefined, align: 'right' };
     })),

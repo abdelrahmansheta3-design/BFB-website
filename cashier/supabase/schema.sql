@@ -43,17 +43,24 @@ create table if not exists public.staff_invites (
   created_at  timestamptz not null default now(),
   accepted_at timestamptz
 );
+-- ملحوظة: profiles.last_login_at (الجلسة ١٢ ساعة) متضافة تحت بعد إنشاء جدول profiles.
 
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare v_email text := lower(new.email); v_inv staff_invites%rowtype; v_role text := 'pending'; v_name text;
+declare v_email text := lower(new.email); v_inv staff_invites%rowtype; v_role text := 'pending'; v_name text; v_claimed boolean;
 begin
   select * into v_inv from staff_invites where email = v_email;
   if found then                                   -- مدعو: ياخد الدور اللي اتحدد في الدعوة
     v_role := v_inv.role; v_name := v_inv.full_name;
     update staff_invites set accepted_at = now() where email = v_email;
-  elsif not exists (select 1 from profiles) and not exists (select 1 from staff_invites) then
-    v_role := 'owner';                            -- أول حساب على نظام فاضي = مالك
+  elsif not exists (select 1 from staff_invites) then
+    -- أول حساب على نظام فاضي = مالك. تحديث ذرّي (UPDATE ... WHERE ... RETURNING) بيضمن إن
+    -- أول حد يوصل هنا بس هو اللي ياخد الدور ده، حتى لو اتنين حاولوا يسجّلوا في نفس اللحظة
+    -- أو حد سجّل قبل ما صاحب النظام يضيف دعوته (مفيش نافذة زمنية مفتوحة خالص).
+    update settings set data = jsonb_set(data, '{owner_claimed}', 'true'::jsonb)
+      where id = 1 and coalesce((data->>'owner_claimed')::boolean, false) = false
+      returning true into v_claimed;
+    if coalesce(v_claimed, false) then v_role := 'owner'; end if;
   end if;                                         -- غير كده: pending (ومالوش دخول)
   insert into profiles (id, username, full_name, role, email)
   values (new.id, split_part(v_email, '@', 1), coalesce(nullif(v_name, ''), split_part(v_email, '@', 1)), v_role, v_email);
@@ -72,6 +79,7 @@ create table if not exists public.settings (
   data  jsonb not null default '{}'::jsonb
 );
 insert into public.settings (id, data) values (1, jsonb_build_object(
+  'owner_claimed', false,
   'reminder_email', '',
   'attribution_options', jsonb_build_array('عبدالرحمن', 'سوشيال ميديا', 'المالك'),
   'source_options', jsonb_build_array('واتساب', 'مكالمة', 'انستجرام', 'تيك توك', 'سناب شات', 'فيسبوك', 'لينكد إن', 'جوجل', 'ترشيح عميل', 'عميل متكرر'),
@@ -281,6 +289,7 @@ end $$;
 create or replace function public._order_stock(p_order uuid, p_sign int)
 returns void language plpgsql security definer set search_path = public as $$
 begin
+  if not public.is_staff() then raise exception 'not allowed'; end if;
   insert into stock_movements (material_id, delta, kind, order_id, note, created_by, created_by_name)
   select bi.material_id,
          p_sign * sum(bi.qty * oi.qty),
@@ -365,6 +374,8 @@ begin
   if p_status = 'cancelled' and not public.is_admin() then raise exception 'الإلغاء للإدارة فقط'; end if;
   select stock_consumed into v_consumed from orders where id = p_id for update;
   if not found then raise exception 'الطلب غير موجود'; end if;
+  if (select status from orders where id = p_id) = 'cancelled' and not public.is_admin() then
+    raise exception 'الأوردر ده ملغي — المالك أو المدير بس يقدروا يرجّعوه'; end if;
 
   if v_needs and not v_consumed then
     perform public._order_stock(p_id, -1);
@@ -513,6 +524,7 @@ update public.materials set avg_cost = purchase_price / nullif(price_per, 0) whe
 alter table public.order_items add column if not exists cost_snapshot numeric(12,4);  -- تكلفة البوكس الواحد وقت التسليم (مجمّدة)
 
 alter table public.expenses add column if not exists kind        text not null default 'opex' check (kind in ('goods','opex','capital'));
+alter table public.expenses add column if not exists reminder_sent_at date;  -- آخر يوم اتبعت فيه تذكير للمورد ده
 alter table public.expenses add column if not exists group_name  text;
 alter table public.expenses add column if not exists due_date    date;
 alter table public.expenses add column if not exists material_id uuid references public.materials on delete set null;
@@ -613,12 +625,14 @@ end $$;
 
 -- ---- تجميد تكلفة الأوردر وقت التسليم ----
 create or replace function public._freeze_costs(p_order uuid) returns void
-language sql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_staff() then raise exception 'not allowed'; end if;
   update order_items oi set cost_snapshot = (
     select coalesce(sum(bi.qty * case when m.avg_cost > 0 then m.avg_cost else coalesce(m.purchase_price / nullif(m.price_per, 0), 0) end), 0)
     from box_items bi join materials m on m.id = bi.material_id where bi.box_id = oi.box_id)
   where oi.order_id = p_order;
-$$;
+end $$;
 
 -- ---- تسجيل مصروف (ولو خامة مربوطة بالمخزون: يزوّد المخزون ويحدّث متوسط التكلفة) ----
 create or replace function public.record_expense(p_expense jsonb, p_deposit numeric default 0, p_method text default null)
@@ -729,6 +743,7 @@ create table if not exists public.day_closings (
   discrepancy     boolean not null default false,
   created_at      timestamptz not null default now()
 );
+create unique index if not exists day_closings_date_unique on public.day_closings (date);
 create index if not exists day_closings_date_idx on public.day_closings (date);
 alter table public.day_closings enable row level security;
 drop policy if exists p_day_closings_sel on public.day_closings;
@@ -740,6 +755,7 @@ returns uuid language plpgsql security definer set search_path = public as $$
 declare v_expected int; v_ids uuid[]; v_p record; v_id uuid; v_boxes jsonb;
 begin
   if not public.is_staff() then raise exception 'not allowed'; end if;
+  if exists (select 1 from day_closings where date = p_date) then raise exception 'اليوم ده اتقفل قبل كده — المالك/المدير بس يقدروا يصلّحوا تقفيل غلط من السجل'; end if;
   if p_confirmed is null or p_confirmed < 0 then raise exception 'اكتب عدد الأوردرات اللي سلّمتها'; end if;
   select count(*), coalesce(array_agg(id), '{}') into v_expected, v_ids from orders where delivery_date = p_date and status = 'delivered';
   for v_p in select id, order_no from orders where delivery_date = p_date and status not in ('delivered','cancelled') loop
@@ -903,6 +919,15 @@ $$;
 -- =====================================================================
 alter table public.profiles add column if not exists max_devices int not null default 1 check (max_devices between 1 and 20);
 alter table public.profiles add column if not exists allowed_ip  text;     -- IP واحد أو أكتر مفصولين بفاصلة. فاضي = من أي مكان
+alter table public.profiles add column if not exists last_login_at timestamptz;  -- للجلسة ١٢ ساعة (مفروضة من السيرفر، مش بس من المتصفح)
+update public.profiles set last_login_at = now() where last_login_at is null;    -- ما يقفلش على مستخدمين موجودين وقت الترقية
+
+create or replace function public.touch_login() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not allowed'; end if;
+  update profiles set last_login_at = now() where id = auth.uid();
+end $$;
 
 create table if not exists public.user_devices (
   id           uuid primary key default gen_random_uuid(),
@@ -922,16 +947,18 @@ drop policy if exists p_user_devices_sel on public.user_devices;
 create policy p_user_devices_sel on public.user_devices for select using (user_id = auth.uid() or public.is_admin());
 -- مفيش policy كتابة: الاعتماد والإلغاء من خلال الدوال بس
 
--- بنقرا IP والجهاز من هيدرز الطلب (PostgREST بيعرضها في request.headers)
+-- بنقرا IP العميل من cf-connecting-ip بس — الهيدر ده Cloudflare (اللي وراه Supabase) هو اللي
+-- بيحطه ويستبدل أي قيمة العميل حاول يبعتها، فمينفعش حد يزوّره. ما بنثقش في x-forwarded-for
+-- لوحده لأن العميل بيقدر يحطه بنفسه في الطلب ويتجاوز به تقييد الـIP (ثغرة انتحال).
 create or replace function public.client_ip() returns text language sql stable as $$
-  select nullif(trim(coalesce((nullif(current_setting('request.headers', true), '')::json)->>'cf-connecting-ip',
-                              split_part(coalesce((nullif(current_setting('request.headers', true), '')::json)->>'x-forwarded-for', ''), ',', 1))), '')
+  select nullif(trim((nullif(current_setting('request.headers', true), '')::json)->>'cf-connecting-ip'), '')
 $$;
 create or replace function public.device_hash() returns text language sql stable as $$
   select nullif((nullif(current_setting('request.headers', true), '')::json)->>'x-bfb-device', '')
 $$;
 
--- my_role: بيرجّع الدور بس لو الجهاز معتمد والـIP مسموح (ولو "قفل الأجهزة" شغّال في الإعدادات)
+-- my_role: بيرجّع الدور بس لو الجهاز معتمد، والـIP مسموح، والجلسة لسه في حدود ١٢ ساعة من آخر دخول
+-- (مفروضة هنا في السيرفر — مش بس بتوقيت المتصفح اللي أي حد معاه الـtoken يقدر يتخطاه)
 create or replace function public.my_role() returns text
 language sql stable security definer set search_path = public as $$
   select p.role from profiles p
@@ -940,6 +967,7 @@ language sql stable security definer set search_path = public as $$
          or not coalesce((select (data->>'device_lock')::boolean from settings where id = 1), true)
          or exists (select 1 from user_devices d where d.user_id = p.id and d.status = 'approved' and d.device_hash = public.device_hash()))
     and (coalesce(p.allowed_ip, '') = '' or public.client_ip() = any (string_to_array(replace(p.allowed_ip, ' ', ''), ',')))
+    and (p.role = 'pending' or p.last_login_at is null or now() - p.last_login_at < interval '12 hours')
 $$;
 
 -- الواجهة بتنادي ده بعد كل دخول وعند فتح التطبيق: بيسجّل الجهاز ويقول حالته
@@ -1012,6 +1040,10 @@ begin
 end $$;
 
 update public.settings set data = jsonb_build_object('device_lock', true) || data where id = 1;
+-- تثبيت للتركيبات القديمة: لو فيه مالك موجود بالفعل، قفل نافذة "أول حساب = مالك" نهائيًا
+update public.settings set data = jsonb_set(data, '{owner_claimed}',
+  to_jsonb(coalesce((data->>'owner_claimed')::boolean, false) or exists (select 1 from profiles where role = 'owner')))
+  where id = 1;
 
 -- =====================================================================
 --  إصلاح مهم: صلاحيات الجداول الأساسية (GRANT) لدور authenticated

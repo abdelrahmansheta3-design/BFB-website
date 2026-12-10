@@ -89,3 +89,9 @@ export function unitOptions(m) {
   return [...base, ...(m.packs || []).map((k) => ({ label: k.name, factor: Number(k.size) || 1, pack: true }))];
 }
 export const specsText = (m) => Object.entries(m.specs || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(' · ');
+
+// رابط آمن للعرض كـhref: http/https بس. أي حاجة تانية (javascript:, data:, ...) بترجع فاضية.
+export function safeUrl(u) {
+  const s = String(u ?? '').trim(); if (!s) return '';
+  try { const p = new URL(s); return p.protocol === 'http:' || p.protocol === 'https:' ? s : ''; } catch { return ''; }
+}

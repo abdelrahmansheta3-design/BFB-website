@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { DEFAULT_PACKAGES, customerStats, addDays, boxCount, dateShort, iso, money, paidOf, PAY, STATUS, timeOnly } from '../lib/util.js';
+import { DEFAULT_PACKAGES, customerStats, addDays, boxCount, dateShort, iso, money, paidOf, PAY, safeUrl, STATUS, timeOnly } from '../lib/util.js';
 import { Badge, Empty, Field, Modal } from '../ui.jsx';
 import LabelsModal from './Labels.jsx';
 import { CustomerForm } from './Customers.jsx';
@@ -81,9 +81,10 @@ export function OrderView({ tabId, orderId }) {
     if (!f.customer_name.trim()) return act(async () => { throw new Error('اكتب اسم العميل'); });
     if (!f.delivery_date) return act(async () => { throw new Error('اختار تاريخ التسليم'); });
     if (!f.attributed_to) return act(async () => { throw new Error('اختار الأوردر باسم مين'); });
+    if (f.map_link && f.map_link.trim() && !safeUrl(f.map_link)) return act(async () => { throw new Error('لينك الموقع لازم يبدأ بـ http:// أو https://'); });
     const clean = items.filter((i) => i.box_id && Number(i.qty) > 0).map((i) => ({ ...i, qty: Number(i.qty), unit_price: Number(i.unit_price) || 0 }));
     const ok = await act(async () => {
-      const o = { ...f, discount: Number(f.discount) || 0 }; delete o.order_items;
+      const o = { ...f, discount: Number(f.discount) || 0, map_link: safeUrl(f.map_link) }; delete o.order_items;
       if (!o.customer_id && o.customer_name.trim()) {          // مفيش عميل مختار: نلاقيه بالتليفون/الاسم أو نعمله تلقائي
         const ph = (o.customer_phone || '').trim();
         const found = data.customers.find((c) => (ph && (c.phone || '').trim() === ph) || (c.name === o.customer_name.trim() && (c.company || '') === (o.company || '')));

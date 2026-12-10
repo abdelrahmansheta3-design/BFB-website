@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { addDays, boxCount, dayLabel, dayShort, fmtQty, iso, num, NEXT, NEXT_LABEL, paidOf, STATUS, timeOnly, UNIT, money } from '../lib/util.js';
+import { addDays, boxCount, dayLabel, dayShort, fmtQty, iso, num, safeUrl, NEXT, NEXT_LABEL, paidOf, STATUS, timeOnly, UNIT, money } from '../lib/util.js';
 import { Badge, Empty } from '../ui.jsx';
 import LabelsModal from './Labels.jsx';
 
@@ -27,7 +27,7 @@ export function OrderCard({ o, onOpen, onLabel }) {
       <div className="meta">
         {o.receiver_name && <div><span>المستلم: </span><b>{o.receiver_name}</b>{o.receiver_phone && <> · <a href={'tel:' + o.receiver_phone} dir="ltr">{o.receiver_phone}</a></>}</div>}
         {!o.receiver_name && o.customer_phone && <div><span>العميل: </span>{o.customer_name} · <a href={'tel:' + o.customer_phone} dir="ltr">{o.customer_phone}</a></div>}
-        {o.address && <div><span>العنوان: </span>{o.map_link ? <a href={o.map_link} target="_blank" rel="noreferrer">{o.address}</a> : o.address}</div>}
+        {o.address && <div><span>العنوان: </span>{safeUrl(o.map_link) ? <a href={safeUrl(o.map_link)} target="_blank" rel="noreferrer">{o.address}</a> : o.address}</div>}
       </div>
       <div className="row">
         {next && o.status !== 'cancelled' && <button className="btn pri" onClick={() => act(() => api.setStatus(o.id, next), NEXT_LABEL[o.status] + ' ✓')}>{NEXT_LABEL[o.status]}</button>}

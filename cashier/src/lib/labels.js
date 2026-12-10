@@ -1,11 +1,11 @@
 import QRCode from 'qrcode';
-import { boxCount, timeOnly } from './util.js';
+import { boxCount, timeOnly, safeUrl } from './util.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // لينك الخريطة: لينك الموقع المثبّت لو موجود (أدق)، وإلا بحث بالعنوان
-export const mapUrl = (o) => (o.map_link && o.map_link.trim()) || (o.address && o.address.trim() ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.address.trim())}` : '');
-export const qrKind = (o) => ((o.map_link && o.map_link.trim()) ? 'pin' : (o.address && o.address.trim()) ? 'search' : 'none');
+export const mapUrl = (o) => safeUrl(o.map_link) || (o.address && o.address.trim() ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.address.trim())}` : '');
+export const qrKind = (o) => (safeUrl(o.map_link) ? 'pin' : (o.address && o.address.trim()) ? 'search' : 'none');
 
 export async function labelHtml(o) {
   const url = mapUrl(o);

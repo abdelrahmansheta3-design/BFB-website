@@ -48,7 +48,7 @@ export const remote = {
     if (!p || p.role === 'pending') { await supabase.auth.signOut(); throw new Error('الإيميل ده مش مدعو للنظام — اطلب من المالك أو المدير يضيفك'); }
     const dv = await checkDevice();
     if (dv.status !== 'approved') { await supabase.auth.signOut(); clearLogin(); throw new Error(deviceMessage(dv)); }
-    markLogin(); await supabase.rpc('log_event', { p_action: 'login' }); return p;
+    markLogin(); await supabase.rpc('touch_login'); await supabase.rpc('log_event', { p_action: 'login' }); return p;
   },
   async signOut() { try { await supabase.rpc('log_event', { p_action: 'logout' }); } catch { /* */ } clearLogin(); await supabase.auth.signOut(); },
   async load() {
