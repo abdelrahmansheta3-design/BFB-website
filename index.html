@@ -210,7 +210,11 @@
         <p class="sum"><span data-t="f.sum">Boxes subtotal</span> <b id="fTotal" dir="ltr">AED 0</b></p>
         <p class="fine" data-t="f.sumNote">Boxes only. We confirm your final quote directly.</p>
       </fieldset>
-      <div class="field" id="dateField"><label for="f-date" data-t="f.date">Meeting date</label><input id="f-date" name="date" type="date" required><p class="eta" data-eta></p></div>
+      <div class="row2 when" id="whenRow">
+        <div class="field" id="dateField"><label for="f-date" data-t="f.date">Meeting date</label><input id="f-date" name="date" type="date" required><p class="eta" data-eta></p></div>
+        <div class="field" id="timeField"><label for="f-time" data-t="f.time">Delivery time</label><select id="f-time" name="delivery_time" required><!-- rendered by main.js --></select></div>
+      </div>
+      <p class="time-note" id="timeNote" data-t="f.timeNote">Please choose a delivery time 30 to 60 minutes before your meeting starts, so everything is set up before your guests arrive.</p>
       <div class="field"><label for="f-msg"><span data-t="f.msg">Requirements</span> <span class="opt" data-t="f.optional">(optional)</span></label><textarea id="f-msg" name="message" rows="3" data-t-ph="f.msgPh" placeholder="Venue, meeting time, your logo, how often you meet"></textarea></div>
       <input type="text" name="_honey" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
       <p class="err" id="ferr" role="alert" hidden></p>

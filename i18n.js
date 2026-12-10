@@ -60,6 +60,7 @@ window.T = {
     'f.err.fields': 'Please complete the highlighted fields.',
     'f.err.qty': 'Please choose at least one box.',
     'f.err.date': 'Please choose a meeting date at least 48 hours from now.',
+    'f.err.time': 'Please choose a delivery time.', 'f.timePick': 'Choose a time',
     'f.sending': 'Sending…',
     'ok.standard': 'Thank you. Your enquiry has reached us, and our team will contact you to confirm your quote.',
     'ok.other': 'Thank you. Our team will contact you to discuss your requirements.',
@@ -68,7 +69,7 @@ window.T = {
     'mail.subj.standard': 'Breakfast order enquiry', 'mail.subj.other': 'Large Order / Corporate Contract Enquiry',
     'wa.hello': 'Hello BFB, I would like a quote for breakfast boxes for a meeting.',
     'k.head': 'New enquiry from the BFB website', 'k.type': 'Enquiry type', 'k.name': 'Name', 'k.company': 'Company', 'k.phone': 'Phone / WhatsApp',
-    'k.email': 'Email', 'k.boxes': 'Boxes', 'k.subtotal': 'Boxes subtotal', 'k.date': 'Meeting date', 'k.msg': 'Requirements',
+    'k.email': 'Email', 'k.boxes': 'Boxes', 'k.subtotal': 'Boxes subtotal', 'k.date': 'Meeting date', 'k.time': 'Delivery time', 'k.msg': 'Requirements',
     'lang.btn': 'العربية', 'lang.aria': 'التبديل إلى العربية', 'burger': 'Menu'
   },
   ar: {
@@ -116,7 +117,7 @@ window.T = {
     'f.t1': 'طلب عادي', 'f.t2': 'أكثر من 50 بوكس', 'f.t3': 'عقد شركة / طلبات متكررة',
     'f.name': 'اسمك', 'f.company': 'الشركة', 'f.phone': 'الهاتف / واتساب', 'f.email': 'البريد الإلكتروني', 'f.optional': '(اختياري)',
     'f.qty': 'البوكسات', 'f.qtyOpt': '(تقديري، اختياري)', 'f.sum': 'إجمالي البوكسات', 'f.sumNote': 'سعر البوكسات فقط. نؤكد عرض السعر النهائي معك مباشرة.',
-    'f.date': 'تاريخ الاجتماع', 'f.msg': 'المتطلبات', 'f.msgPh': 'المكان، وقت الاجتماع، شعارك، عدد مرات الاجتماع',
+    'f.date': 'تاريخ الاجتماع', 'f.time': 'وقت التوصيل', 'f.timeNote': 'يرجى اختيار وقت التوصيل قبل بداية اجتماعك بنصف ساعة إلى ساعة، ليكون كل شيء جاهزًا قبل وصول ضيوفك.', 'f.msg': 'المتطلبات', 'f.msgPh': 'المكان، وقت الاجتماع، شعارك، عدد مرات الاجتماع',
     'ft.tag': 'يومك يبدأ معنا.', 'ft.credit': 'بعض الصور توضيحية.',
 
     'clk.pre': 'الساعة الآن {t} في دبي. مطبخنا يبدأ الساعة 6:00.',
@@ -134,6 +135,7 @@ window.T = {
     'f.err.fields': 'يرجى استكمال الحقول المحددة.',
     'f.err.qty': 'يرجى اختيار بوكس واحد على الأقل.',
     'f.err.date': 'يرجى اختيار تاريخ اجتماع بعد 48 ساعة على الأقل من الآن.',
+    'f.err.time': 'يرجى اختيار وقت التوصيل.', 'f.timePick': 'اختر الوقت',
     'f.sending': 'جارٍ الإرسال…',
     'ok.standard': 'شكرًا لك. وصلنا طلبك، وسيتواصل معك فريقنا لتأكيد عرض السعر.',
     'ok.other': 'شكرًا لك. سيتواصل معك فريقنا لمناقشة متطلباتك.',
@@ -142,7 +144,7 @@ window.T = {
     'mail.subj.standard': 'Breakfast order enquiry', 'mail.subj.other': 'Large Order / Corporate Contract Enquiry',
     'wa.hello': 'مرحبًا BFB، أود الحصول على عرض سعر لبوكسات فطور لاجتماع.',
     'k.head': 'طلب جديد من موقع BFB', 'k.type': 'نوع الطلب', 'k.name': 'الاسم', 'k.company': 'الشركة', 'k.phone': 'الهاتف / واتساب',
-    'k.email': 'البريد', 'k.boxes': 'البوكسات', 'k.subtotal': 'إجمالي البوكسات', 'k.date': 'تاريخ الاجتماع', 'k.msg': 'المتطلبات',
+    'k.email': 'البريد', 'k.boxes': 'البوكسات', 'k.subtotal': 'إجمالي البوكسات', 'k.date': 'تاريخ الاجتماع', 'k.time': 'وقت التوصيل', 'k.msg': 'المتطلبات',
     'lang.btn': 'English', 'lang.aria': 'Switch to English', 'burger': 'القائمة'
   }
 };

@@ -43,7 +43,7 @@ function applyLang(l) {
   const lb = $('#langBtn'); lb.textContent = t('lang.btn'); lb.lang = l === 'ar' ? 'en' : 'ar'; lb.setAttribute('aria-label', t('lang.aria'));
   $('#burger').setAttribute('aria-label', t('burger'));
   $('#waLink').href = 'https://wa.me/' + WA + '?text=' + encodeURIComponent(t('wa.hello'));
-  renderProducts(); renderQtyRows(); onType(false); update(); renderEta();
+  renderProducts(); renderQtyRows(); renderTimes(); onType(false); update(); renderEta();
   try { localStorage.setItem('bfb-lang', l); } catch (e) {}
 }
 
@@ -129,9 +129,11 @@ function note(msg) { const n = $('#typeNote'); n.textContent = msg; n.hidden = !
 function setType(v) { const r = f.querySelector(`input[name=type][value="${v}"]`); if (r) { r.checked = true; onType(); } }
 function onType(clearNote = true) {
   const v = f.type.value, std = v === 'standard';
-  $('#dateField').hidden = v === 'contract';
-  f.date.required = std;
-  $('#dateField label').innerHTML = esc(t('f.date')) + (std ? '' : ` <span class="opt">${esc(t('f.optional'))}</span>`);
+  $('#whenRow').hidden = $('#timeNote').hidden = v === 'contract';
+  f.date.required = f.delivery_time.required = std;
+  const opt = std ? '' : ` <span class="opt">${esc(t('f.optional'))}</span>`;
+  $('#dateField label').innerHTML = esc(t('f.date')) + opt;
+  $('#timeField label').innerHTML = esc(t('f.time')) + opt;
   $('#qtyOpt').hidden = std;
   $('#fsubmit').firstElementChild.textContent = t(std ? 'f.submit.standard' : 'f.submit.other');
   if (clearNote && v !== '50plus') note('');
@@ -160,6 +162,19 @@ function renderEta() {
   f.date.min = isoUTC(d);
 }
 
+// ---- Delivery time: easy 15-minute slots while the kitchen runs (6:30 to 14:00) ----
+function renderTimes() {
+  const sel = f.delivery_time, keep = sel.value;
+  let html = `<option value="">${esc(t('f.timePick'))}</option>`;
+  for (let m = 6 * 60 + 30; m <= 14 * 60; m += 15) {
+    const h = Math.floor(m / 60), mm = String(m % 60).padStart(2, '0'), h12 = ((h + 11) % 12) + 1;
+    const value = `${h12}:${mm} ${h < 12 ? 'AM' : 'PM'}`;
+    const shown = lang === 'ar' ? `${h12}:${mm} ${h < 12 ? 'صباحًا' : (h < 13 ? 'ظهرًا' : 'مساءً')}` : value;
+    html += `<option value="${value}"${value === keep ? ' selected' : ''}>${shown}</option>`;
+  }
+  sel.innerHTML = html;
+}
+
 // ---- Submit ----
 const typeName = v => ({ standard: t('f.t1'), '50plus': t('f.t2'), contract: t('f.t3') }[v]);
 function enquiryText(v) {
@@ -170,7 +185,7 @@ function enquiryText(v) {
     v.email ? t('k.email') + ': ' + v.email : '',
     boxes.length ? t('k.boxes') + ': ' + boxes.join(', ') : '',
     boxes.length ? t('k.subtotal') + ': ' + aed(subtotal()) : '',
-    v.date ? t('k.date') + ': ' + v.date : '', v.message ? t('k.msg') + ': ' + v.message : ''
+    v.date ? t('k.date') + ': ' + v.date : '', v.delivery_time ? t('k.time') + ': ' + v.delivery_time : '', v.message ? t('k.msg') + ': ' + v.message : ''
   ].filter((x, i) => x || i === 1).join('\n');
 }
 function show(kind, inner) { const s = $('#fstatus'); s.hidden = false; s.className = 'status ' + kind; s.innerHTML = inner; s.focus(); }
@@ -180,13 +195,15 @@ f.addEventListener('submit', async e => {
   const v = f.type.value, std = v === 'standard';
   f.phone.setCustomValidity(/^[+0-9\s()-]{8,}$/.test(f.phone.value.trim()) ? '' : 'bad');
   f.date.setCustomValidity(f.date.value && f.date.value < f.date.min ? 'early' : '');
-  const bad = [f.name, f.company, f.phone, f.email, f.date].filter(el => el.willValidate && !el.closest('[hidden]') && !el.checkValidity());
-  [f.name, f.company, f.phone, f.email, f.date].forEach(el => el.setAttribute('aria-invalid', bad.includes(el)));
+  const fields = [f.name, f.company, f.phone, f.email, f.date, f.delivery_time];
+  const bad = fields.filter(el => el.willValidate && !el.closest('[hidden]') && !el.checkValidity());
+  fields.forEach(el => el.setAttribute('aria-invalid', bad.includes(el)));
   const noBoxes = std && total() === 0;
   $('#qtys').classList.toggle('bad', noBoxes);
   const msgs = [];
-  if (bad.some(el => el !== f.date)) msgs.push(t('f.err.fields'));
+  if (bad.some(el => el !== f.date && el !== f.delivery_time)) msgs.push(t('f.err.fields'));
   if (bad.includes(f.date)) msgs.push(t('f.err.date'));
+  if (bad.includes(f.delivery_time)) msgs.push(t('f.err.time'));
   if (noBoxes) msgs.push(t('f.err.qty'));
   const err = $('#ferr'); err.hidden = !msgs.length; err.textContent = msgs.join(' ');
   if (msgs.length) { (bad[0] || $('#qtyRows input')).focus(); return; }

@@ -306,3 +306,10 @@ html[lang=ar] .tl-txt p{line-height:1.95}
   .rows.three{grid-template-columns:1fr;gap:16px}
   .products{grid-template-columns:1fr}
 }
+
+/* Delivery time next to the meeting date */
+.row2.when{align-items:start}
+.enq select{width:100%;min-height:48px;height:51px;font:inherit;font-size:16px;color:var(--navy);border:1px solid var(--sand);border-radius:var(--r);padding:10px 14px;background:#fff}
+.enq select:focus{outline:none;border-color:var(--navy)}
+.time-note{margin:-6px 0 0;font-size:14px;line-height:1.55;color:var(--navy);background:var(--cream);border-radius:10px;padding:10px 14px}
+.time-note[hidden]{display:none}
