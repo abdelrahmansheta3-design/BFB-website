@@ -1,0 +1,100 @@
+{
+  "hero": {
+    "image": "/images/hero-box-1672.webp",
+    "title_en": "Your day starts with us.",
+    "title_ar": "يومك يبدأ معنا.",
+    "lead_en": "Breakfast boxes for your meetings in Dubai, delivered before you arrive.",
+    "lead_ar": "بوكسات فطور لاجتماعاتك في دبي، تصل قبل وصولك."
+  },
+  "boxes": [
+    {
+      "id": "gathering",
+      "price": 70,
+      "kcal": 1190,
+      "image": "/images/toast-900.webp",
+      "name_en": "BFB Gathering",
+      "type_en": "Toast box",
+      "desc_en": "Toast sandwiches with smoked turkey and cheese, fresh fruit, mixed nuts, a mini cake and orange juice.",
+      "ing_en": [
+        "Toast bread, smoked turkey, sliced cheese, lettuce, mayonnaise",
+        "Strawberries, kiwi, pineapple, melon",
+        "Mixed nuts",
+        "Mini cake",
+        "Orange juice"
+      ],
+      "name_ar": "BFB Gathering",
+      "type_ar": "بوكس التوست",
+      "desc_ar": "ساندويتشات توست بالتركي المدخن والجبن، مع فاكهة طازجة ومكسرات مشكلة وكيكة صغيرة وعصير برتقال.",
+      "ing_ar": [
+        "خبز توست، تركي مدخن، جبن شرائح، خس، مايونيز",
+        "فراولة، كيوي، أناناس، شمام",
+        "مكسرات مشكلة",
+        "كيكة صغيرة",
+        "عصير برتقال"
+      ]
+    },
+    {
+      "id": "sunrise",
+      "price": 70,
+      "kcal": 990,
+      "image": "/images/fino-900.webp",
+      "name_en": "BFB Sunrise",
+      "type_en": "Long sandwich box",
+      "desc_en": "A long sesame sandwich with smoked turkey, cheese, lettuce and tomato, with fresh fruit, mixed nuts, a mini cake and orange juice.",
+      "ing_en": [
+        "Long sandwich loaf, smoked turkey, sliced cheese, lettuce, tomato, mayonnaise",
+        "Strawberries, kiwi, pineapple, melon",
+        "Mixed nuts",
+        "Mini cake",
+        "Orange juice"
+      ],
+      "name_ar": "BFB Sunrise",
+      "type_ar": "بوكس الساندويتش الطويل",
+      "desc_ar": "ساندويتش طويل بالسمسم مع التركي المدخن والجبن والخس والطماطم، مع فاكهة طازجة ومكسرات مشكلة وكيكة صغيرة وعصير برتقال.",
+      "ing_ar": [
+        "خبز ساندويتش طويل، تركي مدخن، جبن شرائح، خس، طماطم، مايونيز",
+        "فراولة، كيوي، أناناس، شمام",
+        "مكسرات مشكلة",
+        "كيكة صغيرة",
+        "عصير برتقال"
+      ]
+    },
+    {
+      "id": "boost",
+      "price": 80,
+      "kcal": 1455,
+      "image": "/images/simit-900.webp",
+      "name_en": "BFB Boost",
+      "type_en": "Simit-style box",
+      "desc_en": "Sesame bread with honey, jam, butter and qishta, sliced cheese and cheddar, olives, fresh vegetables, a mini cake and orange juice.",
+      "ing_en": [
+        "Samoon",
+        "Honey, jam, butter, qishta",
+        "Sliced cheese, cheddar cubes",
+        "Olives",
+        "Cherry tomatoes, cucumber",
+        "Mini cake",
+        "Orange juice"
+      ],
+      "name_ar": "BFB Boost",
+      "type_ar": "بوكس السميت",
+      "desc_ar": "خبز بالسمسم مع العسل والمربى والزبدة والقشطة، وجبن شرائح وشيدر، وزيتون وخضار طازجة، وكيكة صغيرة وعصير برتقال.",
+      "ing_ar": [
+        "صمون",
+        "عسل، مربى، زبدة، قشطة",
+        "جبن شرائح، مكعبات شيدر",
+        "زيتون",
+        "طماطم كرزية، خيار",
+        "كيكة صغيرة",
+        "عصير برتقال"
+      ]
+    }
+  ],
+  "contact": {
+    "whatsapp": "971504881263",
+    "phone": "+971 50 488 1263",
+    "email": "customercare@bfb-meals.com",
+    "hours_en": "Monday to Saturday, 6 am to 3 pm · Al Quoz, Dubai",
+    "hours_ar": "من الاثنين إلى السبت، 6 صباحًا حتى 3 عصرًا · القوز، دبي"
+  }
+}

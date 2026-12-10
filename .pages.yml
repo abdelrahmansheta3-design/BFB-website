@@ -1,0 +1,94 @@
+# Pages CMS (https://app.pagescms.org): edit the website without code.
+# Everything editable lives in content.json. Pick the gh-pages branch in Pages CMS.
+media:
+  input: images
+  output: /images
+  extensions: [jpg, jpeg, png, webp]
+
+content:
+  - name: site
+    label: Website content
+    type: file
+    path: content.json
+    fields:
+      - name: hero
+        label: First screen
+        type: object
+        fields:
+          - name: image
+            label: Photo (wide, about 1600 x 900, box on the right side)
+            type: image
+          - name: title_en
+            label: Headline in English
+            type: string
+          - name: title_ar
+            label: Headline in Arabic
+            type: string
+          - name: lead_en
+            label: Line under the headline in English
+            type: text
+          - name: lead_ar
+            label: Line under the headline in Arabic
+            type: text
+      - name: boxes
+        label: Boxes
+        type: object
+        list: true
+        fields:
+          - name: id
+            label: Code (English letters only, keep it as it is)
+            type: string
+          - name: price
+            label: Price per box (AED)
+            type: number
+          - name: kcal
+            label: Calories
+            type: number
+          - name: image
+            label: Box photo (white background)
+            type: image
+          - name: name_en
+            label: Name in English
+            type: string
+          - name: name_ar
+            label: Name in Arabic
+            type: string
+          - name: type_en
+            label: Box type in English
+            type: string
+          - name: type_ar
+            label: Box type in Arabic
+            type: string
+          - name: desc_en
+            label: Description in English
+            type: text
+          - name: desc_ar
+            label: Description in Arabic
+            type: text
+          - name: ing_en
+            label: Ingredients in English (one line each)
+            type: string
+            list: true
+          - name: ing_ar
+            label: Ingredients in Arabic (one line each)
+            type: string
+            list: true
+      - name: contact
+        label: Contact details
+        type: object
+        fields:
+          - name: whatsapp
+            label: WhatsApp number (digits only, with 971)
+            type: string
+          - name: phone
+            label: Phone as shown on the site
+            type: string
+          - name: email
+            label: Email (enquiries from the form go here)
+            type: string
+          - name: hours_en
+            label: Working hours line in English
+            type: string
+          - name: hours_ar
+            label: Working hours line in Arabic
+            type: string
