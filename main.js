@@ -9,7 +9,7 @@ const formEndpoint = () => 'https://formsubmit.co/ajax/' + MAIL;
 const LARGE = 50;           // more than this many boxes = large order
 const LEAD_HOURS = 48;      // order at least 48 hours before the meeting
 // Google Analytics 4: paste the Measurement ID (looks like G-XXXXXXXXXX). Empty = no analytics loaded.
-const GA_ID = '';
+const GA_ID = 'G-SH8ZTHEYK1';
 
 if (GA_ID) {
   const s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID; document.head.appendChild(s);
