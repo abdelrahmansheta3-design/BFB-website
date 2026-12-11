@@ -97,8 +97,25 @@ export function seedData() {
     ex(-1, 'صيانة عربية', 320, { vehicle_id: van.id, description: 'تغيير زيت' }),
   ];
   const expense_payments = expenses.map((e) => ({ id: uid(), expense_id: e.id, amount: e.payment_method === 'credit' ? 200 : e.amount, method: e.payment_method === 'credit' ? 'transfer' : 'cash', paid_at: e.expense_date, note: '' }));
+
+  // الفرص (Leads) — أمثلة على مراحل مختلفة من الـPipeline (بند ٣)
+  const lead1 = { id: uid(), name: 'ريم خليفة', phone: '0557778899', email: 'reem@novatech.ae', company: 'نوفا تك', message: 'محتاجين بوكسات فطار لمؤتمر الشركة', boxes: 60, source: 'website', status: 'new', notes: '', outreach_status: 'new', assigned_to: null, research_context: null, generated_subject: null, generated_body: null, next_action: 'اتصال أول للتأكد من التاريخ والعدد', next_action_due_date: addDays(today, 1), loss_reason: null, quote_amount: null, event_date: addDays(today, 10), expected_headcount: 60, converted_customer_id: null, created_at: addDays(today, -1) + 'T10:00:00Z', updated_at: addDays(today, -1) + 'T10:00:00Z' };
+  const lead2 = { id: uid(), name: 'فهد العامري', phone: '0501239876', email: 'fahad@skylineholdings.ae', company: 'سكاي لاين القابضة', message: '', boxes: 120, source: 'n8n', status: 'contacted', notes: 'شركة كبيرة — فرصة تعاقد شهري محتمل', outreach_status: 'drafted', assigned_to: 'عبدالرحمن', research_context: 'شركة مقاولات بـ٣٠٠ موظف، بتعمل بريفينج شهري لمدراء الفروع. اللينكدإن بتاع المدير التنفيذي بيوضح اهتمام بالاستدامة.', generated_subject: 'بوكسات فطار صحية لفريق سكاي لاين', generated_body: 'صباح الخير أستاذ فهد، شفنا إن سكاي لاين بتهتم بصحة الموظفين... هل تحبوا نرسل عينة بوكس تجربة؟', next_action: 'مراجعة الرسالة واعتمادها للإرسال', next_action_due_date: addDays(today, 0), loss_reason: null, quote_amount: null, event_date: null, expected_headcount: 300, converted_customer_id: null, created_at: addDays(today, -4) + 'T09:00:00Z', updated_at: addDays(today, -1) + 'T12:00:00Z' };
+  const lead3 = { id: uid(), name: 'سارة يوسف', phone: '0521230000', email: 'sara@brightstart.ae', company: 'برايت ستارت للتعليم', message: '', boxes: 25, source: 'linkedin', status: 'quoted', notes: '', outreach_status: 'in_conversation', assigned_to: 'عبدالرحمن', research_context: 'مدرسة خاصة — بتسأل عن بوكسات يومية للمعلمين.', generated_subject: null, generated_body: null, next_action: 'إرسال عرض سعر نهائي بعد موافقتها على العدد', next_action_due_date: addDays(today, 2), loss_reason: null, quote_amount: 1750, event_date: null, expected_headcount: 25, converted_customer_id: null, created_at: addDays(today, -7) + 'T11:00:00Z', updated_at: addDays(today, -2) + 'T14:00:00Z' };
+  const leads = [lead1, lead2, lead3];
+  const lead_contacts = [
+    { id: uid(), lead_id: lead2.id, name: 'منيرة سالم', title: 'مديرة الموارد البشرية', phone: '0509991122', email: 'mounira@skylineholdings.ae', is_primary: false, notes: 'هي اللي بتنسّق المواعيد فعليًا', created_at: addDays(today, -3) + 'T09:00:00Z' },
+  ];
+  const lead_stage_history = [
+    { id: uid(), lead_id: lead2.id, field: 'status', from_value: 'new', to_value: 'contacted', changed_by: 'عبدالرحمن', created_at: addDays(today, -3) + 'T09:30:00Z' },
+    { id: uid(), lead_id: lead2.id, field: 'outreach_status', from_value: 'new', to_value: 'researched', changed_by: 'n8n', created_at: addDays(today, -2) + 'T08:00:00Z' },
+    { id: uid(), lead_id: lead2.id, field: 'outreach_status', from_value: 'researched', to_value: 'drafted', changed_by: 'n8n', created_at: addDays(today, -1) + 'T08:30:00Z' },
+    { id: uid(), lead_id: lead3.id, field: 'status', from_value: 'new', to_value: 'quoted', changed_by: 'عبدالرحمن', created_at: addDays(today, -2) + 'T14:00:00Z' },
+    { id: uid(), lead_id: lead3.id, field: 'outreach_status', from_value: 'new', to_value: 'in_conversation', changed_by: 'عبدالرحمن', created_at: addDays(today, -2) + 'T14:00:00Z' },
+  ];
+
   return {
-    suppliers, supplier_items, vehicles: [van], expenses, expense_payments, month_locks: [], inventory_counts: [], day_closings: [], staff_invites: [], leads: [],
+    suppliers, supplier_items, vehicles: [van], expenses, expense_payments, month_locks: [], inventory_counts: [], day_closings: [], staff_invites: [], leads, lead_contacts, lead_stage_history, webhook_queue: [],
     settings: { id: 1, data: {
       reminder_email: '', attribution_options: ['عبدالرحمن', 'سوشيال ميديا', 'المالك'],
       source_options: ['واتساب', 'مكالمة', 'انستجرام', 'تيك توك', 'سناب شات', 'فيسبوك', 'لينكد إن', 'جوجل', 'ترشيح عميل', 'عميل متكرر'],

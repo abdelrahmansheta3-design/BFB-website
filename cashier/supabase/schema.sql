@@ -1127,3 +1127,141 @@ begin
   where id = p_id;
 end $$;
 grant execute on function public.update_lead(uuid, jsonb) to authenticated;
+
+-- =====================================================================
+--  بند ٣: الفرص (Leads) تبقى Pipeline حقيقي + ربط n8n
+--  (شركة + أكتر من جهة اتصال + سجل تغيير المراحل + حقول الـAgents + طابور Webhooks للـn8n)
+-- =====================================================================
+
+-- حقول الـAgents على الفرصة: outreach_status نص حر عمدًا (مش check) عشان يتطور مع الـn8n workflows
+-- من غير ما نحتاج migration كل مرة. القيم المتوقعة دلوقتي: new, researched, drafted, approved,
+-- in_conversation, replied, paused, meeting_booked, won, lost — بس السيرفر مايفرضهاش.
+alter table public.leads add column if not exists outreach_status text not null default 'new';
+alter table public.leads add column if not exists research_context text;       -- ملخص بحث الـResearch Agent
+alter table public.leads add column if not exists generated_subject text;      -- عنوان الإيميل اللي الـAgent سوّده
+alter table public.leads add column if not exists generated_body text;         -- متن الإيميل اللي الـAgent سوّده
+alter table public.leads add column if not exists next_action text;            -- الخطوة الجاية (حر)
+alter table public.leads add column if not exists next_action_due_date date;
+alter table public.leads add column if not exists assigned_to text;            -- اسم حر (زي attributed_to في الأوردرات)
+alter table public.leads add column if not exists loss_reason text;
+alter table public.leads add column if not exists quote_amount numeric(12,2);
+alter table public.leads add column if not exists event_date date;             -- تاريخ المناسبة اللي العميل محتاج الكاترينج ليها
+alter table public.leads add column if not exists expected_headcount int;      -- العدد المتوقع للمناسبة
+create index if not exists leads_outreach_status_idx on public.leads (outreach_status);
+
+-- أكتر من جهة اتصال لنفس الشركة (اسم الفرصة name/phone/email نفسه بيفضل "جهة الاتصال الأساسية")
+create table if not exists public.lead_contacts (
+  id          uuid primary key default gen_random_uuid(),
+  lead_id     uuid not null references public.leads on delete cascade,
+  name        text not null,
+  title       text,
+  phone       text,
+  email       text,
+  is_primary  boolean not null default false,
+  notes       text,
+  created_at  timestamptz not null default now()
+);
+create index if not exists lead_contacts_lead_idx on public.lead_contacts (lead_id);
+alter table public.lead_contacts enable row level security;
+drop policy if exists p_lead_contacts_adm on public.lead_contacts;
+create policy p_lead_contacts_adm on public.lead_contacts for all using (public.is_admin()) with check (public.is_admin());
+
+-- سجل تغييرات المرحلة (status / outreach_status) — بيتسجّل تلقائيًا من trigger، مفيش كتابة يدوية
+create table if not exists public.lead_stage_history (
+  id          bigserial primary key,
+  lead_id     uuid not null references public.leads on delete cascade,
+  field       text not null,     -- 'status' أو 'outreach_status'
+  from_value  text,
+  to_value    text,
+  changed_by  text,              -- اسم المستخدم من الواجهة، أو 'n8n'/'system' لو من الـservice role
+  created_at  timestamptz not null default now()
+);
+create index if not exists lead_stage_history_lead_idx on public.lead_stage_history (lead_id);
+alter table public.lead_stage_history enable row level security;
+drop policy if exists p_lead_stage_history_sel on public.lead_stage_history;
+create policy p_lead_stage_history_sel on public.lead_stage_history for select using (public.is_admin());
+
+-- طابور Webhooks للـn8n: الدالة الطرفية (edge function مجدولة بالـCRON_SECRET) بتفضّي الطابور ده
+-- وتبعت كل صف لرابط الـn8n المظبوط في الإعدادات. التصميم ده (طابور + تفضية دورية) أضمن من نداء مباشر
+-- وقت الحدث، لأنه بيضمن وصول كل حدث حتى لو n8n كان واقع وقتها.
+create table if not exists public.webhook_queue (
+  id          bigserial primary key,
+  kind        text not null check (kind in ('outreach_approved','order_delivered')),
+  payload     jsonb not null default '{}'::jsonb,
+  created_at  timestamptz not null default now(),
+  sent_at     timestamptz,
+  attempts    int not null default 0,
+  last_error  text
+);
+create index if not exists webhook_queue_pending_idx on public.webhook_queue (kind) where sent_at is null;
+alter table public.webhook_queue enable row level security;
+drop policy if exists p_webhook_queue_sel on public.webhook_queue;
+create policy p_webhook_queue_sel on public.webhook_queue for select using (public.is_admin());
+
+grant select, insert, update, delete on table public.lead_contacts, public.lead_stage_history, public.webhook_queue to authenticated;
+
+-- trigger: أي تغيير في status/outreach_status على الفرصة بيتسجّل في السجل، ولما outreach_status
+-- يبقى 'approved' بيتحط حدث في طابور الـwebhooks (Outreach Agent يبدأ من ناحية n8n)
+create or replace function public.trg_lead_stage_log() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.status is distinct from old.status then
+    insert into lead_stage_history (lead_id, field, from_value, to_value, changed_by)
+    values (new.id, 'status', old.status, new.status, coalesce(public.my_name(), 'n8n'));
+  end if;
+  if new.outreach_status is distinct from old.outreach_status then
+    insert into lead_stage_history (lead_id, field, from_value, to_value, changed_by)
+    values (new.id, 'outreach_status', old.outreach_status, new.outreach_status, coalesce(public.my_name(), 'n8n'));
+    if new.outreach_status = 'approved' then
+      insert into webhook_queue (kind, payload) values ('outreach_approved', jsonb_build_object(
+        'lead_id', new.id, 'name', new.name, 'company', new.company, 'email', new.email, 'phone', new.phone,
+        'generated_subject', new.generated_subject, 'generated_body', new.generated_body));
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists lead_stage_log on public.leads;
+create trigger lead_stage_log after update on public.leads for each row execute function public.trg_lead_stage_log();
+
+-- trigger: أوردر يتسلّم → حدث في طابور الـwebhooks (متابعة بعد ٢٤ ساعة من ناحية n8n)
+create or replace function public.trg_order_delivered_webhook() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = 'delivered' and old.status is distinct from 'delivered' then
+    insert into webhook_queue (kind, payload) values ('order_delivered', jsonb_build_object(
+      'order_id', new.id, 'order_no', new.order_no, 'customer_name', new.customer_name, 'company', new.company,
+      'customer_phone', new.customer_phone, 'delivery_date', new.delivery_date, 'total', new.total));
+  end if;
+  return new;
+end $$;
+drop trigger if exists order_delivered_webhook on public.orders;
+create trigger order_delivered_webhook after update on public.orders for each row execute function public.trg_order_delivered_webhook();
+
+-- update_lead: نسخة موسّعة تدعم حقول الـPipeline والـAgents الجديدة
+create or replace function public.update_lead(p_id uuid, p_patch jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  update leads set
+    status = coalesce(p_patch->>'status', status),
+    outreach_status = coalesce(p_patch->>'outreach_status', outreach_status),
+    company = coalesce(nullif(p_patch->>'company',''), company),
+    notes = coalesce(p_patch->>'notes', notes),
+    assigned_to = coalesce(nullif(p_patch->>'assigned_to', ''), assigned_to),
+    research_context = coalesce(p_patch->>'research_context', research_context),
+    generated_subject = coalesce(p_patch->>'generated_subject', generated_subject),
+    generated_body = coalesce(p_patch->>'generated_body', generated_body),
+    next_action = coalesce(p_patch->>'next_action', next_action),
+    next_action_due_date = coalesce(nullif(p_patch->>'next_action_due_date','')::date, next_action_due_date),
+    loss_reason = coalesce(p_patch->>'loss_reason', loss_reason),
+    quote_amount = coalesce(nullif(p_patch->>'quote_amount','')::numeric, quote_amount),
+    event_date = coalesce(nullif(p_patch->>'event_date','')::date, event_date),
+    expected_headcount = coalesce(nullif(p_patch->>'expected_headcount','')::int, expected_headcount),
+    converted_customer_id = coalesce(nullif(p_patch->>'converted_customer_id','')::uuid, converted_customer_id),
+    updated_at = now()
+  where id = p_id;
+end $$;
+
+-- n8n Research Agent بيسجّل فرصة جديدة (+ جهات اتصال اختياريًا) من خلال edge function بسر مشترك،
+-- بالـservice role مباشرة على الجدول — مفيش داعي لدالة RPC هنا، الـinsert بيعدّي من خلال الـservice role
+-- اللي بيتجاوز الـRLS أصلًا (الـedge function هي طبقة الحماية، راجع supabase/functions/n8n-*).

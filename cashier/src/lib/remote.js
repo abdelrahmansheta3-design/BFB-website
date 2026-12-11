@@ -76,6 +76,8 @@ export const remote = {
       staff_invites: sel('staff_invites').order('created_at', { ascending: false }).then(ok), profiles: sel('profiles').order('created_at').then(ok),
       activity_log: sel('activity_log').order('created_at', { ascending: false }).limit(300).then(ok),
       leads: sel('leads').order('created_at', { ascending: false }).limit(500).then(ok),
+      lead_contacts: sel('lead_contacts').then(ok),
+      lead_stage_history: sel('lead_stage_history').order('created_at', { ascending: false }).limit(1000).then(ok),
     });
     const keys = Object.keys(jobs); const vals = await Promise.all(Object.values(jobs));
     const out = Object.fromEntries(keys.map((k, i) => [k, vals[i]]));

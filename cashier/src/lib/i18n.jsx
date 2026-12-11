@@ -626,6 +626,19 @@ const EN = {
   'وبعدين عدّل الكمية في باقي البوكسات': 'Then adjust the quantity in the rest of the boxes',
   'حسابات العملاء': 'Customer accounts', 'عميل': 'customer', 'اسم البند': 'Item name', 'اتعدل ✓': 'Updated ✓',
   'قيمة الخصم': 'Discount amount', 'اتعملوا': 'Created', 'اكتب اسم الصنف': 'Enter the item name', 'تعديل المورد': 'Edit supplier',
+  // ===== بند ٣: الفرص (Leads) Pipeline + ربط n8n =====
+  'مسؤول المتابعة': 'Assigned to', 'تاريخ المناسبة': 'Event date', 'العدد المتوقع': 'Expected headcount',
+  'قيمة عرض السعر': 'Quote amount', 'الخطوة الجاية': 'Next action', 'ميعاد الخطوة الجاية': 'Next action due date',
+  'سبب الاعتذار': 'Loss reason', 'التواصل الآلي (n8n)': 'Automated outreach (n8n)', 'اعتماد الرسالة للإرسال': 'Approve message for sending',
+  'عنوان الرسالة': 'Subject', 'جهات الاتصال': 'Contacts', 'سجل المراحل': 'Stage history', '+ جهة اتصال': '+ Contact',
+  'لسه مفيش جهات اتصال إضافية': 'No additional contacts yet', 'إلغاء': 'Cancel', 'تمسح جهة الاتصال؟': 'Delete this contact?',
+  'اتضاف ✓': 'Added ✓', 'اتعمدت للإرسال ✓': 'Approved for sending ✓', 'التواصل الآلي': 'Outreach',
+  'استفسارات بتيجي أوتوماتيك من فورم التواصل في الموقع، أو من أجندة التواصل الآلي (n8n)': 'Inquiries that come in automatically from the website contact form, or from the automated outreach pipeline (n8n)',
+  'جديدة': 'New', 'اتعمللها بحث': 'Researched', 'مسودة رسالة': 'Drafted', 'اتعمدت للإرسال': 'Approved', 'في محادثة': 'In conversation',
+  'ردّ العميل': 'Replied', 'متوقفة مؤقتًا': 'Paused', 'اجتماع محجوز': 'Meeting booked', 'كسبناها': 'Won', 'خسرناها': 'Lost',
+  'ربط n8n': 'n8n integration',
+  'رابط الـWebhook اللي n8n هيستقبل عليه كل حدث — حطّه هنا بعد ما فريق الـn8n يجهّز الـWorkflow المناظر.': 'The webhook URL n8n will receive each event on — paste it here once the n8n team has the matching workflow ready.',
+  'Webhook: اعتماد رسالة تواصل': 'Webhook: outreach message approved', 'Webhook: أوردر اتسلّم': 'Webhook: order delivered',
 };
 export const SUPPORTED = ['ar', 'en'];
 const LangCtx = createContext({ lang: 'ar', t: (s) => s, setLang: () => {} });

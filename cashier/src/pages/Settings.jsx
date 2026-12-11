@@ -42,6 +42,13 @@ export default function Settings() {
           </div>); })}
         <button className="btn" style={{ marginTop: 10 }} onClick={() => setF({ ...f, expense_groups: [...getGroups(f), { name: 'مجموعة جديدة', kind: 'opex', form: 'general', items: [] }] })}>{t('+ مجموعة جديدة')}</button>
       </div>
+      <div className="card"><h3>{t('ربط n8n')}</h3>
+        <p className="muted small" style={{ marginBottom: 10 }}>{t('رابط الـWebhook اللي n8n هيستقبل عليه كل حدث — حطّه هنا بعد ما فريق الـn8n يجهّز الـWorkflow المناظر.')}</p>
+        <div className="form">
+          <Field label={t('Webhook: اعتماد رسالة تواصل')} full><input dir="ltr" value={f.n8n_webhooks?.outreach_approved || ''} onChange={(e) => setF({ ...f, n8n_webhooks: { ...f.n8n_webhooks, outreach_approved: e.target.value } })} placeholder="https://your-n8n.app/webhook/..." /></Field>
+          <Field label={t('Webhook: أوردر اتسلّم')} full><input dir="ltr" value={f.n8n_webhooks?.order_delivered || ''} onChange={(e) => setF({ ...f, n8n_webhooks: { ...f.n8n_webhooks, order_delivered: e.target.value } })} placeholder="https://your-n8n.app/webhook/..." /></Field>
+        </div>
+      </div>
       {isDemo && <div className="card"><h3>{t('وضع التجربة')}</h3><button className="btn bad" onClick={() => { if (confirm(t('تمسح كل بيانات التجربة وترجع للبداية؟'))) { local.reset(); location.reload(); } }}>{t('إعادة ضبط بيانات التجربة')}</button></div>}
     </>
   );

@@ -11,7 +11,8 @@ let otp = null;
 const load = () => { if (!db) { try { db = JSON.parse(ls.get(KEY)); } catch { /* */ } } if (!db) { db = seedData(); save(); } migrate(db); return db; };
 const OLD_ITEM = { 'خامات أكل': 'أكل', 'مشروبات': 'مياه', 'تغليف وكراتين': 'كراتين', 'صيانة مركبات': 'صيانة عربية', 'تأمين وترخيص مركبات': 'تأمين وترخيص', 'توصيل ونقل': 'توصيل ونقل', 'تسويق وإعلانات': 'سوشيال ميديا' };
 function migrate(d) {
-  ['suppliers', 'vehicles', 'expenses', 'expense_payments', 'month_locks', 'inventory_counts', 'day_closings', 'staff_invites', 'customers', 'supplier_items', 'user_devices'].forEach((k) => { d[k] ||= []; });
+  ['suppliers', 'vehicles', 'expenses', 'expense_payments', 'month_locks', 'inventory_counts', 'day_closings', 'staff_invites', 'customers', 'supplier_items', 'user_devices', 'leads', 'lead_contacts', 'lead_stage_history', 'webhook_queue'].forEach((k) => { d[k] ||= []; });
+  d.leads.forEach((l) => { l.outreach_status ||= 'new'; });
   if (!d.customers.length || d.orders.some((o) => !o.customer_id)) d.orders.forEach((o) => {
     if (o.customer_id) return; const key = (c) => `${c.name}|${c.company || ''}|${c.phone || ''}`;
     let c = d.customers.find((x) => key(x) === `${o.customer_name}|${o.company || ''}|${o.customer_phone || ''}`);
@@ -110,7 +111,7 @@ export const local = {
     const out = { settings: d.settings, boxes: d.boxes, box_items: d.box_items, materials: d.materials, orders: d.orders };
     if (!acct) Object.assign(out, { day_closings: d.day_closings.filter((c) => admin || c.user_id === me()?.id), stock_movements: d.stock_movements.slice(0, 300) });
     if (fin) Object.assign(out, { payments: d.payments, dues: d.dues, supplier_items: d.supplier_items, customers: d.customers, suppliers: d.suppliers, vehicles: d.vehicles, expenses: d.expenses, expense_payments: d.expense_payments, month_locks: d.month_locks, inventory_counts: d.inventory_counts, payroll: payrollTotals(d) });
-    if (admin) Object.assign(out, { user_devices: d.user_devices, employees: d.employees, hr_adjustments: d.hr_adjustments, staff_invites: d.staff_invites, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300), leads: d.leads || [] });
+    if (admin) Object.assign(out, { user_devices: d.user_devices, employees: d.employees, hr_adjustments: d.hr_adjustments, staff_invites: d.staff_invites, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300), leads: d.leads || [], lead_contacts: d.lead_contacts || [], lead_stage_history: d.lead_stage_history || [] });
     return JSON.parse(JSON.stringify(out));
   },
   async saveRow(table, row) {
@@ -124,7 +125,20 @@ export const local = {
     save(); return r;
   },
   async deleteRow(table, id) { need(isAdmin()); if (table === 'expenses') return this.deleteExpense(id); const d = load(); d[table] = d[table].filter((x) => x.id !== id); save(); },
-  async updateLead(id, patch) { need(isAdmin()); const d = load(); d.leads = d.leads || []; const l = d.leads.find((x) => x.id === id); if (l) Object.assign(l, patch, { updated_at: new Date().toISOString() }); save(); },
+  async updateLead(id, patch) {
+    need(isAdmin()); const d = load(); d.leads = d.leads || []; d.lead_stage_history = d.lead_stage_history || []; d.webhook_queue = d.webhook_queue || [];
+    const l = d.leads.find((x) => x.id === id); if (!l) return;
+    const who = me()?.full_name || me()?.username || 'نظام';
+    for (const field of ['status', 'outreach_status']) {
+      if (patch[field] !== undefined && patch[field] !== l[field]) {
+        d.lead_stage_history.push({ id: uid(), lead_id: id, field, from_value: l[field], to_value: patch[field], changed_by: who, created_at: new Date().toISOString() });
+        if (field === 'outreach_status' && patch[field] === 'approved') {
+          d.webhook_queue.push({ id: uid(), kind: 'outreach_approved', payload: { lead_id: id, name: l.name, company: l.company, email: l.email, phone: l.phone, generated_subject: l.generated_subject, generated_body: l.generated_body }, created_at: new Date().toISOString(), sent_at: null, attempts: 0 });
+        }
+      }
+    }
+    Object.assign(l, patch, { updated_at: new Date().toISOString() }); save();
+  },
   async saveOrder(order, items) {
     need(isAdmin()); const d = load(); if (!items.length) throw new Error('الطلب لازم يكون فيه بوكس واحد على الأقل');
     const subtotal = items.reduce((s, i) => s + i.qty * (Number(i.unit_price) || 0), 0); const discount = Number(order.discount) || 0;
