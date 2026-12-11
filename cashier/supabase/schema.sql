@@ -1000,7 +1000,7 @@ language sql stable security definer set search_path = public as $$
          or not coalesce((select (data->>'device_lock')::boolean from settings where id = 1), true)
          or exists (select 1 from user_devices d where d.user_id = p.id and d.status = 'approved' and d.device_hash = public.device_hash()))
     and (coalesce(p.allowed_ip, '') = '' or public.client_ip() = any (string_to_array(replace(p.allowed_ip, ' ', ''), ',')))
-    and (p.role = 'pending' or p.last_login_at is null or now() - p.last_login_at < interval '12 hours')
+    and (p.role = 'pending' or p.last_login_at is null or now() - p.last_login_at < interval '30 days')
 $$;
 
 -- الواجهة بتنادي ده بعد كل دخول وعند فتح التطبيق: بيسجّل الجهاز ويقول حالته

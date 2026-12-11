@@ -8,7 +8,7 @@ const EN = {
   'تقفيل اليوم': 'Close day', 'تقفيل الكاشير': 'Day closings', 'العملاء': 'Customers', 'الموردين': 'Suppliers',
   'المدفوعات': 'Payments', 'المصروفات': 'Expenses', 'الأرباح والخسائر': 'Profit & loss',
   'جرد آخر الشهر': 'Month stocktake', 'التقارير': 'Reports', 'الموارد البشرية': 'HR', 'المستخدمين': 'Users & roles',
-  'سجل النشاط': 'Activity log', 'الإعدادات': 'Settings', 'خروج': 'Log out',
+  'سجل النشاط': 'Activity log', 'الإعدادات': 'Settings', 'خروج': 'Log out', 'طلب سريع': 'Quick order',
   // عام
   'دخول': 'Log in', 'أهلاً بيك': 'Welcome', 'اكتب الكود': 'Enter the code', 'الإيميل': 'Email',
   'ابعتلي الكود': 'Send me a code', 'حفظ': 'Save', 'إغلاق التاب ✕': 'Close tab ✕', 'مسح': 'Delete',

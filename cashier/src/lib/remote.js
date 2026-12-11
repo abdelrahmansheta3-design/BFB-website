@@ -25,9 +25,10 @@ export const remote = {
   async session() {
     await initDevice();
     const p = await profile(); if (!p) return null;
-    if (loginExpired()) { await this.signOut(); return null; }   // الجلسة ١٢ ساعة
+    if (loginExpired()) { await this.signOut(); return null; }   // الجلسة بتتجدد مع الاستخدام (راجع SESSION_HOURS)
     const dv = await checkDevice().catch(() => null);            // الجهاز لازم يكون معتمد والـIP مسموح
     if (!dv || dv.status !== 'approved') { await supabase.auth.signOut(); clearLogin(); return null; }
+    markLogin(); supabase.rpc('touch_login').catch(() => {});     // استخدام فعلي = تمديد الجلسة من غير ما يطلب كود تاني
     return p;
   },
   // ١) بنسأل السيرفر: الإيميل مدعو؟ لو لأ ما نبعتش كود (عشان حصة الإرسال). والرسالة واحدة في الحالتين.
