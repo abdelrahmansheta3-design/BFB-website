@@ -69,7 +69,11 @@ export function OrderView({ tabId, orderId }) {
   const [lbl, setLbl] = useState(false);
   const [f, setF] = useState(() => order ? { ...order } : blank(settings));
   const [items, setItems] = useState(() => order ? order.order_items.map((i) => ({ ...i })) : [{ box_id: data.boxes[0]?.id, box_name: data.boxes[0]?.name, qty: 10, unit_price: data.boxes[0]?.price || 0 }]);
-  const [pay, setPay] = useState({ pct: 50, method: 'transfer', due: addDays(iso(), 14), reference: '', cheque_type: '', cheque_due_date: '' });
+  const [discMode, setDiscMode] = useState('amount'); // amount | pct
+  const [discPct, setDiscPct] = useState(0);
+  const [deferred, setDeferred] = useState(false);
+  const [pct, setPct] = useState(50);
+  const [dueDate, setDueDate] = useState(addDays(iso(), 14));
   const [payRef, setPayRef] = useState({ reference: '', cheque_type: '', cheque_due_date: '' });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const subtotal = items.reduce((s, i) => s + (Number(i.qty) || 0) * (Number(i.unit_price) || 0), 0);
@@ -95,12 +99,9 @@ export function OrderView({ tabId, orderId }) {
       const id = await api.saveOrder(o, clean);
       if (isNew) {
         const today = iso();
-        if (['cash', 'transfer', 'cheque'].includes(f.payment_method) && total > 0) await api.saveRow('payments', { order_id: id, amount: total, method: f.payment_method, paid_at: today, reference: payRef.reference || null, cheque_type: f.payment_method === 'cheque' ? (payRef.cheque_type || 'cpc') : null, cheque_due_date: f.payment_method === 'cheque' && payRef.cheque_type === 'pdc' ? payRef.cheque_due_date : null });
-        if (f.payment_method === 'credit') {
-          const dep = Math.round(total * (Number(pay.pct) || 0)) / 100;
-          if (dep > 0) await api.saveRow('payments', { order_id: id, amount: dep, method: pay.method, paid_at: today, notes: `عربون ${pay.pct}%`, reference: pay.reference || null, cheque_type: pay.method === 'cheque' ? (pay.cheque_type || 'cpc') : null, cheque_due_date: pay.method === 'cheque' && pay.cheque_type === 'pdc' ? pay.cheque_due_date : null });
-          if (total - dep > 0) await api.saveRow('dues', { order_id: id, amount: Math.round((total - dep) * 100) / 100, due_date: pay.due, paid: false });
-        }
+        const dep = deferred ? Math.round(total * (Number(pct) || 0)) / 100 : total;
+        if (dep > 0) await api.saveRow('payments', { order_id: id, amount: dep, method: f.payment_method, paid_at: today, notes: deferred ? `عربون ${pct}%` : null, reference: payRef.reference || null, cheque_type: f.payment_method === 'cheque' ? (payRef.cheque_type || 'cpc') : null, cheque_due_date: f.payment_method === 'cheque' && payRef.cheque_type === 'pdc' ? payRef.cheque_due_date : null });
+        if (deferred && total - dep > 0.004) await api.saveRow('dues', { order_id: id, amount: Math.round((total - dep) * 100) / 100, due_date: dueDate, paid: false });
       }
       return id;
     }, isNew ? 'الأوردر اتحفظ ✓' : 'التعديلات اتحفظت ✓');
@@ -147,7 +148,15 @@ export function OrderView({ tabId, orderId }) {
           {(settings.packages || DEFAULT_PACKAGES).map((k) => <button key={k.people} type="button" className="btn sm" onClick={() => setItems(items.map((it, i) => i === 0 ? { ...it, qty: k.people, unit_price: Math.round((k.price / k.people) * 100) / 100 } : it))}>{k.people} موظف · {money(k.price)}</button>)}
         </div>
         <div className="form" style={{ marginTop: 18 }}>
-          <Field label="خصم على الأوردر (درهم)"><input type="number" min="0" step="0.5" value={f.discount} onChange={set('discount')} /></Field>
+          <Field label="نوع الخصم">
+            <div className="tabs">
+              <button type="button" className={'tab' + (discMode === 'amount' ? ' on' : '')} onClick={() => setDiscMode('amount')}>قيمة ({settings.currency || 'درهم'})</button>
+              <button type="button" className={'tab' + (discMode === 'pct' ? ' on' : '')} onClick={() => setDiscMode('pct')}>نسبة %</button>
+            </div>
+          </Field>
+          {discMode === 'amount'
+            ? <Field label="خصم على الأوردر (درهم)"><input type="number" min="0" step="0.5" value={f.discount} onChange={set('discount')} /></Field>
+            : <Field label="نسبة الخصم %"><input type="number" min="0" max="100" value={discPct} onChange={(e) => { setDiscPct(e.target.value); setF({ ...f, discount: Math.round(subtotal * (Number(e.target.value) || 0)) / 100 }); }} /></Field>}
           <Field label="اتلقّى الأوردر من"><select value={f.channel || ''} onChange={set('channel')}>{['واتساب', 'مكالمة', 'إيميل', 'حضوري', 'أخرى'].map((x) => <option key={x}>{x}</option>)}</select></Field>
           <Field label="العميل عرفنا منين (تراكينج)"><select value={f.source || ''} onChange={set('source')}>{(settings.source_options || []).map((x) => <option key={x}>{x}</option>)}</select></Field>
           <Field label="الأوردر باسم مين" req><select value={f.attributed_to || ''} onChange={set('attributed_to')}>{(settings.attribution_options || []).map((x) => <option key={x}>{x}</option>)}</select></Field>
@@ -155,15 +164,14 @@ export function OrderView({ tabId, orderId }) {
         </div>
         {isNew && <>
           <h3 style={{ margin: '18px 0 8px' }}>الدفع</h3>
-          <div className="tabs">{[['cash', 'كاش'], ['transfer', 'تحويل'], ['cheque', 'شيك'], ['credit', 'آجل / عربون']].map(([k, l]) => <button key={k} className={'tab' + (f.payment_method === k ? ' on' : '')} onClick={() => setF({ ...f, payment_method: k })}>{l}</button>)}</div>
+          <div className="tabs">{[['cash', 'كاش'], ['transfer', 'تحويل'], ['cheque', 'شيك']].map(([k, l]) => <button key={k} className={'tab' + (f.payment_method === k ? ' on' : '')} onClick={() => setF({ ...f, payment_method: k })}>{l}</button>)}</div>
           {f.payment_method === 'transfer' && <div className="form"><Field label="رقم التحويل"><input value={payRef.reference} onChange={(e) => setPayRef({ ...payRef, reference: e.target.value })} /></Field></div>}
           {f.payment_method === 'cheque' && <div className="form"><ChequeFields value={payRef} onChange={setPayRef} /></div>}
-          {f.payment_method === 'credit' && <div className="form">
-            <Field label="نسبة المدفوع مقدّمًا %"><input type="number" min="0" max="100" value={pay.pct} onChange={(e) => setPay({ ...pay, pct: e.target.value })} /></Field>
-            <Field label="طريقة دفع المقدّم"><select value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })}><option value="cash">كاش</option><option value="transfer">تحويل</option><option value="cheque">شيك</option></select></Field>
-            {pay.method === 'cheque' && <ChequeFields value={pay} onChange={setPay} />}
-            <Field label="ميعاد دفع الباقي" req><input type="date" value={pay.due} onChange={(e) => setPay({ ...pay, due: e.target.value })} /></Field>
-            <div className="small muted" style={{ alignSelf: 'end' }}>مقدّم: <b>{money(Math.round(total * (Number(pay.pct) || 0)) / 100)}</b> · باقي: <b>{money(total - Math.round(total * (Number(pay.pct) || 0)) / 100)}</b> يوم {dateShort(pay.due)} — هيجيلك تنبيه</div>
+          <label className="chk" style={{ marginTop: 10 }}><input type="checkbox" checked={deferred} onChange={(e) => setDeferred(e.target.checked)} /><span>آجل — يدفع جزء دلوقتي والباقي بعدين (كاش آجل / تحويل آجل / شيك آجل)</span></label>
+          {deferred && <div className="form">
+            <Field label="نسبة المدفوع مقدّمًا %"><input type="number" min="0" max="100" value={pct} onChange={(e) => setPct(e.target.value)} /></Field>
+            <Field label="ميعاد دفع الباقي" req><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
+            <div className="small muted" style={{ alignSelf: 'end' }}>مقدّم: <b>{money(Math.round(total * (Number(pct) || 0)) / 100)}</b> · باقي: <b>{money(total - Math.round(total * (Number(pct) || 0)) / 100)}</b> يوم {dateShort(dueDate)} — هيجيلك تنبيه</div>
           </div>}
         </>}
         <div className="row" style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
