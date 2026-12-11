@@ -4,7 +4,7 @@ import { addDays, boxCount, customerStats, dateShort, iso, money, paidOf } from 
 import { exportPdf, exportXlsx } from '../lib/exporter.js';
 
 export default function Reports() {
-  const { data, settings } = useApp();
+  const { data, settings, t } = useApp();
   const [month, setMonth] = useState('all');
   const live = data.orders.filter((o) => o.status !== 'cancelled');
   const scoped = live.filter((o) => month === 'all' || o.delivery_date.slice(0, 7) === month);
@@ -38,31 +38,31 @@ export default function Reports() {
   const posRows = () => [['البند', ...BK, 'الإجمالي'], ['مستحقات لينا (عملاء)', ...recvAg, recvT], ['مستحقات علينا (موردين)', ...payAg, payT], ['الصافي (لينا − علينا)', ...recvAg.map((v, i) => v - payAg[i]), recvT - payT]].map((r, i) => (i ? r.map((v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)) : r));
   const months = [...new Set(live.map((o) => o.delivery_date.slice(0, 7)))].sort().reverse();
   const Tbl = ({ title, rows }) => (
-    <div className="card tw"><h3>{title}</h3><table><thead><tr><th /><th className="num">أوردرات</th><th className="num">بوكسات</th><th className="num">المبيعات</th></tr></thead><tbody>
+    <div className="card tw"><h3>{t(title)}</h3><table><thead><tr><th /><th className="num">{t('أوردرات')}</th><th className="num">{t('بوكسات')}</th><th className="num">{t('المبيعات')}</th></tr></thead><tbody>
       {rows.map(([k, v]) => <tr key={k}><td><b>{k}</b></td><td className="num">{v.orders}</td><td className="num">{v.boxes}</td><td className="num b">{money(v.revenue)}</td></tr>)}</tbody></table></div>
   );
   return (
     <>
-      <div className="top"><h1>التقارير</h1><span className="sp" /><button className="btn" onClick={() => exportXlsx(`تقرير-${month}`, sheets())}>Excel ⬇</button><button className="btn" onClick={() => exportPdf('تقرير المبيعات', month === 'all' ? 'كل الفترة' : month, [{ summary: [['المبيعات', money(totals.rev)], ['البوكسات', totals.boxes], ['المحصّل', money(totals.paid)]] }, { title: 'المستحقات (لينا وعلينا)', rows: posRows() }, { title: 'أكتر العملاء', rows: [['العميل', 'أوردرات', 'بوكسات', 'المبيعات'], ...topCust.map((c) => [c.name, c.orders, c.boxes, Math.round(c.sales * 100) / 100])] }, { title: 'حسب مصدر العميل', rows: grp(group('source')) }, { title: 'حسب الأوردر باسم مين', rows: grp(group('attributed_to')) }])}>PDF ⬇</button><select value={month} onChange={(e) => setMonth(e.target.value)} style={{ width: 160 }}><option value="all">كل الفترة</option>{months.map((m) => <option key={m}>{m}</option>)}</select></div>
+      <div className="top"><h1>{t('التقارير')}</h1><span className="sp" /><button className="btn" onClick={() => exportXlsx(`تقرير-${month}`, sheets())}>Excel ⬇</button><button className="btn" onClick={() => exportPdf('تقرير المبيعات', month === 'all' ? 'كل الفترة' : month, [{ summary: [['المبيعات', money(totals.rev)], ['البوكسات', totals.boxes], ['المحصّل', money(totals.paid)]] }, { title: 'المستحقات (لينا وعلينا)', rows: posRows() }, { title: 'أكتر العملاء', rows: [['العميل', 'أوردرات', 'بوكسات', 'المبيعات'], ...topCust.map((c) => [c.name, c.orders, c.boxes, Math.round(c.sales * 100) / 100])] }, { title: 'حسب مصدر العميل', rows: grp(group('source')) }, { title: 'حسب الأوردر باسم مين', rows: grp(group('attributed_to')) }])}>PDF ⬇</button><select value={month} onChange={(e) => setMonth(e.target.value)} style={{ width: 160 }}><option value="all">{t('كل الفترة')}</option>{months.map((m) => <option key={m}>{m}</option>)}</select></div>
       <div className="grid g3" style={{ marginBottom: 14 }}>
-        <div className="kpi hl"><small>المبيعات</small><b>{money(totals.rev)}</b></div>
-        <div className="kpi"><small>البوكسات</small><b>{totals.boxes}</b></div>
-        <div className="kpi"><small>المحصّل</small><b className="ok-t">{money(totals.paid)}</b></div>
+        <div className="kpi hl"><small>{t('المبيعات')}</small><b>{money(totals.rev)}</b></div>
+        <div className="kpi"><small>{t('البوكسات')}</small><b>{totals.boxes}</b></div>
+        <div className="kpi"><small>{t('المحصّل')}</small><b className="ok-t">{money(totals.paid)}</b></div>
       </div>
-      <div className="card"><h3>المستحقات — لينا وعلينا (لحد النهاردة)</h3>
+      <div className="card"><h3>{t('المستحقات — لينا وعلينا (لحد النهاردة)')}</h3>
         <div className="grid g3" style={{ marginBottom: 12 }}>
-          <div className="kpi"><small>لينا عند العملاء</small><b className="ok-t">{money(recvT)}</b></div><div className="kpi"><small>علينا للموردين</small><b className="bad-t">{money(payT)}</b></div>
-          <div className={'kpi' + (recvT - payT >= 0 ? '' : ' hl')}><small>الصافي (لينا − علينا)</small><b>{money(recvT - payT)}</b></div></div>
-        <div className="tw"><table><thead><tr><th /><th className="num">{BK[0]}</th><th className="num">{BK[1]}</th><th className="num">{BK[2]}</th><th className="num">{BK[3]}</th><th className="num">الإجمالي</th></tr></thead><tbody>
-          <tr><td><b>لينا (عملاء)</b></td>{recvAg.map((v, i) => <td key={i} className={'num ' + (i > 1 && v ? 'bad-t b' : '')}>{money(v)}</td>)}<td className="num b">{money(recvT)}</td></tr>
-          <tr><td><b>علينا (موردين)</b></td>{payAg.map((v, i) => <td key={i} className={'num ' + (i > 1 && v ? 'bad-t b' : '')}>{money(v)}</td>)}<td className="num b">{money(payT)}</td></tr></tbody></table></div>
+          <div className="kpi"><small>{t('لينا عند العملاء')}</small><b className="ok-t">{money(recvT)}</b></div><div className="kpi"><small>{t('علينا للموردين')}</small><b className="bad-t">{money(payT)}</b></div>
+          <div className={'kpi' + (recvT - payT >= 0 ? '' : ' hl')}><small>{t('الصافي (لينا − علينا)')}</small><b>{money(recvT - payT)}</b></div></div>
+        <div className="tw"><table><thead><tr><th /><th className="num">{t(BK[0])}</th><th className="num">{t(BK[1])}</th><th className="num">{t(BK[2])}</th><th className="num">{t(BK[3])}</th><th className="num">{t('الإجمالي')}</th></tr></thead><tbody>
+          <tr><td><b>{t('لينا (عملاء)')}</b></td>{recvAg.map((v, i) => <td key={i} className={'num ' + (i > 1 && v ? 'bad-t b' : '')}>{money(v)}</td>)}<td className="num b">{money(recvT)}</td></tr>
+          <tr><td><b>{t('علينا (موردين)')}</b></td>{payAg.map((v, i) => <td key={i} className={'num ' + (i > 1 && v ? 'bad-t b' : '')}>{money(v)}</td>)}<td className="num b">{money(payT)}</td></tr></tbody></table></div>
         <div className="grid g2" style={{ marginTop: 14 }}>
-          <div className="tw"><div className="muted small" style={{ marginBottom: 4 }}>أكتر العملاء شراءً (مبيعات مسلّمة)</div><table><tbody>{topCust.map((c) => <tr key={c.name}><td>{c.name}</td><td className="num">{c.orders} أوردر · {c.boxes} بوكس</td><td className="num b">{money(c.sales)}</td></tr>)}{!topCust.length && <tr><td className="muted">مفيش مبيعات مسلّمة</td></tr>}</tbody></table></div>
-          <div className="tw"><div className="muted small" style={{ marginBottom: 4 }}>أكتر الموردين (مشتريات الفترة)</div><table><tbody>{topSup.map((c) => <tr key={c.name}><td>{c.name}</td><td className="num">{c.rem > 0 ? <span className="bad-t">باقي {money(c.rem)}</span> : <span className="ok-t">مسدّد</span>}</td><td className="num b">{money(c.amt)}</td></tr>)}{!topSup.length && <tr><td className="muted">مفيش مشتريات</td></tr>}</tbody></table></div></div>
+          <div className="tw"><div className="muted small" style={{ marginBottom: 4 }}>{t('أكتر العملاء شراءً (مبيعات مسلّمة)')}</div><table><tbody>{topCust.map((c) => <tr key={c.name}><td>{c.name}</td><td className="num">{c.orders} {t('أوردر')} · {c.boxes} {t('بوكس')}</td><td className="num b">{money(c.sales)}</td></tr>)}{!topCust.length && <tr><td className="muted">{t('مفيش مبيعات مسلّمة')}</td></tr>}</tbody></table></div>
+          <div className="tw"><div className="muted small" style={{ marginBottom: 4 }}>{t('أكتر الموردين (مشتريات الفترة)')}</div><table><tbody>{topSup.map((c) => <tr key={c.name}><td>{c.name}</td><td className="num">{c.rem > 0 ? <span className="bad-t">{t('باقي')} {money(c.rem)}</span> : <span className="ok-t">{t('مسدّد')}</span>}</td><td className="num b">{money(c.amt)}</td></tr>)}{!topSup.length && <tr><td className="muted">{t('مفيش مشتريات')}</td></tr>}</tbody></table></div></div>
       </div>
-      <div className="card"><h3>عمولة {comm.p} ({money(comm.per)} درهم/بوكس بعد أول {comm.thr})</h3>
-        <div className="row"><div className="kpi" style={{ flex: 1 }}><small>إجمالي بوكسات باسمه</small><b>{comm.n}</b></div><div className="kpi" style={{ flex: 1 }}><small>بوكسات فوق الحد</small><b>{comm.extra}</b></div><div className="kpi hl" style={{ flex: 1 }}><small>العمولة المستحقة</small><b>{money(comm.amount)}</b></div></div>
-        <p className="muted small" style={{ marginTop: 8 }}>محسوبة تراكميًا على كل الأوردرات (غير الملغية). غيّر الاسم والنسبة والحد من الإعدادات.</p></div>
+      <div className="card"><h3>{t('عمولة')} {comm.p} ({money(comm.per)} {t('درهم')}/{t('بوكس')} {t('بعد أول')} {comm.thr})</h3>
+        <div className="row"><div className="kpi" style={{ flex: 1 }}><small>{t('إجمالي بوكسات باسمه')}</small><b>{comm.n}</b></div><div className="kpi" style={{ flex: 1 }}><small>{t('بوكسات فوق الحد')}</small><b>{comm.extra}</b></div><div className="kpi hl" style={{ flex: 1 }}><small>{t('العمولة المستحقة')}</small><b>{money(comm.amount)}</b></div></div>
+        <p className="muted small" style={{ marginTop: 8 }}>{t('محسوبة تراكميًا على كل الأوردرات (غير الملغية). غيّر الاسم والنسبة والحد من الإعدادات.')}</p></div>
       <div className="grid g2" style={{ marginTop: 14 }}><Tbl title="المبيعات حسب مصدر العميل (تراكينج السوشيال)" rows={group('source')} /><Tbl title="المبيعات حسب الأوردر باسم مين" rows={group('attributed_to')} /></div>
     </>
   );

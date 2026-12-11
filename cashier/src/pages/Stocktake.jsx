@@ -6,7 +6,7 @@ import { Badge } from '../ui.jsx';
 
 // جرد آخر الشهر: بتعدّ كل خامة وتحفظ. بيتحسب منه مخزون آخر الشهر (ومخزون أول الشهر اللي بعده) في الأرباح والخسائر.
 export default function Stocktake() {
-  const { data, act, user } = useApp();
+  const { data, act, user, t } = useApp();
   const [month, setMonth] = useState(iso().slice(0, 7));
   const mats = useMemo(() => data.materials.filter((m) => m.active).sort((a, b) => (a.category === b.category ? a.name.localeCompare(b.name) : a.category.localeCompare(b.category))), [data.materials]);
   const saved = (id) => data.inventory_counts.find((c) => c.month === month && c.material_id === id);
@@ -24,28 +24,28 @@ export default function Stocktake() {
 
   return (
     <>
-      <div className="top"><h1>جرد آخر الشهر</h1>{locked && <Badge kind="bad">🔒 الشهر مقفول</Badge>}<span className="sp" /><input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ width: 170 }} /></div>
-      <div className="banner info">📋 عدّ كل خامة في آخر يوم في الشهر واكتب الكمية. القيمة بتتحسب بمتوسط تكلفة الخامة. الأرباح والخسائر بياخد مخزون أول الشهر من جرد الشهر اللي قبله.</div>
+      <div className="top"><h1>{t('جرد آخر الشهر')}</h1>{locked && <Badge kind="bad">🔒 {t('الشهر مقفول')}</Badge>}<span className="sp" /><input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ width: 170 }} /></div>
+      <div className="banner info">📋 {t('عدّ كل خامة في آخر يوم في الشهر واكتب الكمية. القيمة بتتحسب بمتوسط تكلفة الخامة. الأرباح والخسائر بياخد مخزون أول الشهر من جرد الشهر اللي قبله.')}</div>
       <div className="grid g3" style={{ marginBottom: 14 }}>
-        <div className="kpi hl"><small>قيمة المخزون المعدود ({counted.length} صنف)</small><b>{money(total)}</b></div>
-        <div className="kpi"><small>قيمة جرد الشهر اللي فات ({addMonths(month, -1)})</small><b>{prev ? money(prev) : '—'}</b></div>
-        <div className="kpi"><small>أصناف لسه ما اتعدّتش</small><b>{mats.length - counted.length}</b></div>
+        <div className="kpi hl"><small>{t('قيمة المخزون المعدود')} ({counted.length} {t('صنف')})</small><b>{money(total)}</b></div>
+        <div className="kpi"><small>{t('قيمة جرد الشهر اللي فات')} ({addMonths(month, -1)})</small><b>{prev ? money(prev) : '—'}</b></div>
+        <div className="kpi"><small>{t('أصناف لسه ما اتعدّتش')}</small><b>{mats.length - counted.length}</b></div>
       </div>
       <div className="row" style={{ marginBottom: 12 }}>
-        <button className="btn" disabled={locked} onClick={fill}>املا من رصيد السيستم</button><span className="sp" />
-        <button className="btn" disabled={locked || !counted.length} onClick={async () => { if (confirm('هيتعدّل رصيد المخزون ليطابق العدّ الفعلي للأصناف المعدودة. تكمل؟')) { await act(async () => { for (const m of counted) { const diff = base(m) - Number(m.stock); if (Math.abs(diff) > 0.004) await api.adjustStock(m.id, diff, `جرد ${month}`); } }, 'اتعدّل رصيد المخزون ✓'); } }}>طبّق العدّ على رصيد المخزون</button>
-        <button className="btn pri lg" disabled={locked || !counted.length} onClick={() => act(() => api.saveCounts(month, payload()), `اتحفظ جرد ${month} ✓`)}>حفظ الجرد</button>
+        <button className="btn" disabled={locked} onClick={fill}>{t('املا من رصيد السيستم')}</button><span className="sp" />
+        <button className="btn" disabled={locked || !counted.length} onClick={async () => { if (confirm(t('هيتعدّل رصيد المخزون ليطابق العدّ الفعلي للأصناف المعدودة. تكمل؟'))) { await act(async () => { for (const m of counted) { const diff = base(m) - Number(m.stock); if (Math.abs(diff) > 0.004) await api.adjustStock(m.id, diff, `جرد ${month}`); } }, t('اتعدّل رصيد المخزون ✓')); } }}>{t('طبّق العدّ على رصيد المخزون')}</button>
+        <button className="btn pri lg" disabled={locked || !counted.length} onClick={() => act(() => api.saveCounts(month, payload()), `${t('اتحفظ جرد')} ${month} ✓`)}>{t('حفظ الجرد')}</button>
       </div>
-      <div className="card tw"><table><thead><tr><th>الخامة</th><th className="num">رصيد السيستم</th><th>العدّ الفعلي</th><th className="num">الفرق</th><th className="num">القيمة</th></tr></thead><tbody>
+      <div className="card tw"><table><thead><tr><th>{t('الخامة')}</th><th className="num">{t('رصيد السيستم')}</th><th>{t('العدّ الفعلي')}</th><th className="num">{t('الفرق')}</th><th className="num">{t('القيمة')}</th></tr></thead><tbody>
         {mats.map((m) => { const q = base(m); const diff = q == null ? null : q - Number(m.stock); const bg = BIG[m.unit]; const r = rows[m.id] || { v: '' }; return (
-          <tr key={m.id}><td><b>{m.name}</b>{m.category === 'packaging' && <> <Badge kind="gray">تغليف</Badge></>}</td>
-            <td className="num">{fmtQty(m.stock, m.unit)}</td>
+          <tr key={m.id}><td><b>{m.name}</b>{m.category === 'packaging' && <> <Badge kind="gray">{t('تغليف')}</Badge></>}</td>
+            <td className="num">{fmtQty(m.stock, m.unit, t)}</td>
             <td><div className="row" style={{ flexWrap: 'nowrap' }}><input type="number" inputMode="decimal" min="0" step="any" disabled={locked} value={r.v} onChange={(e) => set(m.id, { v: e.target.value })} style={{ width: 110 }} />
-              {bg ? <select disabled={locked} value={r.big ? 'b' : 's'} onChange={(e) => set(m.id, { big: e.target.value === 'b' })} style={{ width: 82 }}><option value="b">{bg[0]}</option><option value="s">{UNIT[m.unit]}</option></select> : <span className="muted small">قطعة</span>}</div></td>
-            <td className={'num ' + (diff == null ? '' : Math.abs(diff) < 0.005 ? 'ok-t' : 'bad-t b')}>{diff == null ? '—' : Math.abs(diff) < 0.005 ? '✓' : (diff > 0 ? '+' : '') + fmtQty(diff, m.unit)}</td>
+              {bg ? <select disabled={locked} value={r.big ? 'b' : 's'} onChange={(e) => set(m.id, { big: e.target.value === 'b' })} style={{ width: 82 }}><option value="b">{bg[0]}</option><option value="s">{t(UNIT[m.unit])}</option></select> : <span className="muted small">{t('قطعة')}</span>}</div></td>
+            <td className={'num ' + (diff == null ? '' : Math.abs(diff) < 0.005 ? 'ok-t' : 'bad-t b')}>{diff == null ? '—' : Math.abs(diff) < 0.005 ? '✓' : (diff > 0 ? '+' : '') + fmtQty(diff, m.unit, t)}</td>
             <td className="num">{q == null ? '—' : money(q * matCostPerUnit(m))}</td></tr>); })}
-      </tbody><tfoot><tr><td colSpan={4}>إجمالي قيمة المخزون المعدود</td><td className="num">{money(total)}</td></tr></tfoot></table></div>
-      {user.role !== 'owner' && locked && <p className="muted small" style={{ marginTop: 8 }}>الشهر مقفول — المالك بس يقدر يفتحه.</p>}
+      </tbody><tfoot><tr><td colSpan={4}>{t('إجمالي قيمة المخزون المعدود')}</td><td className="num">{money(total)}</td></tr></tfoot></table></div>
+      {user.role !== 'owner' && locked && <p className="muted small" style={{ marginTop: 8 }}>{t('الشهر مقفول — المالك بس يقدر يفتحه.')}</p>}
     </>
   );
 }

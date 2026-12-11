@@ -21,7 +21,7 @@ async function resolveCustomer(data, c) {
 }
 
 export default function QuickOrder() {
-  const { data, settings, act, newOrder: openFullOrder } = useApp();
+  const { data, settings, act, newOrder: openFullOrder, t, lang } = useApp();
   const [c, setC] = useState(blankCustomer());
   const [deliveryDate, setDeliveryDate] = useState(addDays(iso(), 2));
   const boxes = data.boxes.filter((b) => b.active);
@@ -49,9 +49,9 @@ export default function QuickOrder() {
   };
 
   const save = async () => {
-    if (!c.customer_name.trim()) return act(async () => { throw new Error('اكتب اسم العميل'); });
-    if (!deliveryDate) return act(async () => { throw new Error('اختار تاريخ التسليم'); });
-    if (items.length === 0) return act(async () => { throw new Error('اختار عدد بوكس واحد على الأقل'); });
+    if (!c.customer_name.trim()) return act(async () => { throw new Error(t('اكتب اسم العميل')); });
+    if (!deliveryDate) return act(async () => { throw new Error(t('اختار تاريخ التسليم')); });
+    if (items.length === 0) return act(async () => { throw new Error(t('اختار عدد بوكس واحد على الأقل')); });
     const ok = await act(async () => {
       const customerId = await resolveCustomer(data, c);
       const order = {
@@ -66,65 +66,65 @@ export default function QuickOrder() {
       if (dep > 0) await api.saveRow('payments', { order_id: id, amount: dep, method, paid_at: today, notes: deferred ? `عربون ${pct}%` : null, reference: immRef.reference || null, cheque_type: method === 'cheque' ? (immRef.cheque_type || 'cpc') : null, cheque_due_date: method === 'cheque' && immRef.cheque_type === 'pdc' ? immRef.cheque_due_date : null });
       if (deferred && total - dep > 0.004) await api.saveRow('dues', { order_id: id, amount: Math.round((total - dep) * 100) / 100, due_date: dueDate, paid: false });
       return id;
-    }, 'الأوردر اتحفظ ✓');
+    }, t('الأوردر اتحفظ ✓'));
     if (ok) setSaved(ok);
   };
 
   return (
     <>
-      <div className="top"><h1>طلب سريع</h1><span className="sp" /><button className="btn" onClick={() => setWeekly(true)}>📅 قالب أسبوعي</button><button className="btn" onClick={openFullOrder}>فورم الأوردر الكامل</button></div>
-      <p className="muted small" style={{ marginTop: -8, marginBottom: 14 }}>شاشة مختصرة لأخذ الأوردر وأنت على التليفون مع العميل — بعد الحفظ تقدر تفتح الأوردر وتزوّد فيه تفاصيل (عنوان، لينك خريطة...) من "الأوردرات".</p>
+      <div className="top"><h1>{t('طلب سريع')}</h1><span className="sp" /><button className="btn" onClick={() => setWeekly(true)}>📅 {t('قالب أسبوعي')}</button><button className="btn" onClick={openFullOrder}>{t('فورم الأوردر الكامل')}</button></div>
+      <p className="muted small" style={{ marginTop: -8, marginBottom: 14 }}>{t('شاشة مختصرة لأخذ الأوردر وأنت على التليفون مع العميل — بعد الحفظ تقدر تفتح الأوردر وتزوّد فيه تفاصيل (عنوان، لينك خريطة...) من "الأوردرات".')}</p>
 
-      {saved ? <div className="banner info" style={{ display: 'block' }}>✓ الأوردر اتحفظ (#{saved ? data.orders.find((o) => o.id === saved)?.order_no : ''}).<div className="row" style={{ marginTop: 10 }}><button className="btn pri" onClick={reset}>+ أوردر تاني</button></div></div> : <>
+      {saved ? <div className="banner info" style={{ display: 'block' }}>✓ {t('الأوردر اتحفظ')} (#{saved ? data.orders.find((o) => o.id === saved)?.order_no : ''}).<div className="row" style={{ marginTop: 10 }}><button className="btn pri" onClick={reset}>+ {t('أوردر تاني')}</button></div></div> : <>
         <div className="form">
-          <Field label="اسم العميل" req><input value={c.customer_name} onChange={(e) => setC({ ...c, customer_name: e.target.value })} autoFocus /></Field>
-          <Field label="التيتل / المسمى"><input value={c.title} onChange={(e) => setC({ ...c, title: e.target.value })} /></Field>
-          <Field label="رقم التليفون"><input dir="ltr" value={c.phone} onChange={(e) => setC({ ...c, phone: e.target.value })} /></Field>
-          <Field label="اسم الشركة"><input value={c.company} onChange={(e) => setC({ ...c, company: e.target.value })} /></Field>
-          <Field label="الإيميل (اختياري)"><input dir="ltr" type="email" value={c.email} onChange={(e) => setC({ ...c, email: e.target.value })} /></Field>
-          <Field label="تاريخ التسليم" req><input type="date" value={deliveryDate} onChange={(e) => e.target.value && setDeliveryDate(e.target.value)} /></Field>
+          <Field label={t('اسم العميل')} req><input value={c.customer_name} onChange={(e) => setC({ ...c, customer_name: e.target.value })} autoFocus /></Field>
+          <Field label={t('التيتل / المسمى')}><input value={c.title} onChange={(e) => setC({ ...c, title: e.target.value })} /></Field>
+          <Field label={t('رقم التليفون')}><input dir="ltr" value={c.phone} onChange={(e) => setC({ ...c, phone: e.target.value })} /></Field>
+          <Field label={t('اسم الشركة')}><input value={c.company} onChange={(e) => setC({ ...c, company: e.target.value })} /></Field>
+          <Field label={t('الإيميل (اختياري)')}><input dir="ltr" type="email" value={c.email} onChange={(e) => setC({ ...c, email: e.target.value })} /></Field>
+          <Field label={t('تاريخ التسليم')} req><input type="date" value={deliveryDate} onChange={(e) => e.target.value && setDeliveryDate(e.target.value)} /></Field>
         </div>
 
-        <h3 style={{ margin: '18px 0 8px' }}>البوكسات</h3>
+        <h3 style={{ margin: '18px 0 8px' }}>{t('البوكسات')}</h3>
         <div className="grid g3">
           {boxes.map((b) => (
             <div className="card" key={b.id}>
-              <div className="row"><b>{b.name}</b><span className="sp" /><span className="muted small">{money(b.price)} / بوكس</span></div>
-              <input type="number" min="0" placeholder="العدد" value={qty[b.id] || ''} onChange={(e) => setQty({ ...qty, [b.id]: e.target.value })} style={{ fontSize: 20, fontWeight: 700, marginTop: 8 }} />
-              <input placeholder="ملاحظات على البوكس ده (تعديل/حذف صنف...)" value={notes[b.id] || ''} onChange={(e) => setNotes({ ...notes, [b.id]: e.target.value })} style={{ marginTop: 8 }} />
+              <div className="row"><b>{b.name}</b><span className="sp" /><span className="muted small">{money(b.price)} / {t('بوكس')}</span></div>
+              <input type="number" min="0" placeholder={t('العدد')} value={qty[b.id] || ''} onChange={(e) => setQty({ ...qty, [b.id]: e.target.value })} style={{ fontSize: 20, fontWeight: 700, marginTop: 8 }} />
+              <input placeholder={t('ملاحظات على البوكس ده (تعديل/حذف صنف...)')} value={notes[b.id] || ''} onChange={(e) => setNotes({ ...notes, [b.id]: e.target.value })} style={{ marginTop: 8 }} />
             </div>
           ))}
         </div>
 
-        <h3 style={{ margin: '18px 0 8px' }}>الخصم</h3>
+        <h3 style={{ margin: '18px 0 8px' }}>{t('الخصم')}</h3>
         <div className="form">
-          <Field label="نوع الخصم">
+          <Field label={t('نوع الخصم')}>
             <div className="tabs">
-              <button type="button" className={'tab' + (discMode === 'amount' ? ' on' : '')} onClick={() => setDiscMode('amount')}>قيمة ({settings.currency || 'درهم'})</button>
-              <button type="button" className={'tab' + (discMode === 'pct' ? ' on' : '')} onClick={() => setDiscMode('pct')}>نسبة %</button>
+              <button type="button" className={'tab' + (discMode === 'amount' ? ' on' : '')} onClick={() => setDiscMode('amount')}>{t('قيمة')} ({settings.currency || 'درهم'})</button>
+              <button type="button" className={'tab' + (discMode === 'pct' ? ' on' : '')} onClick={() => setDiscMode('pct')}>{t('نسبة %')}</button>
             </div>
           </Field>
-          <Field label={discMode === 'pct' ? 'نسبة الخصم %' : `قيمة الخصم (${settings.currency || 'درهم'})`}><input type="number" min="0" max={discMode === 'pct' ? 100 : undefined} value={discVal} onChange={(e) => setDiscVal(e.target.value)} /></Field>
-          {discount > 0 && <div className="small muted" style={{ alignSelf: 'end' }}>الخصم: <b>{money(discount)}</b></div>}
+          <Field label={discMode === 'pct' ? t('نسبة الخصم %') : `${t('قيمة الخصم')} (${settings.currency || 'درهم'})`}><input type="number" min="0" max={discMode === 'pct' ? 100 : undefined} value={discVal} onChange={(e) => setDiscVal(e.target.value)} /></Field>
+          {discount > 0 && <div className="small muted" style={{ alignSelf: 'end' }}>{t('الخصم')}: <b>{money(discount)}</b></div>}
         </div>
 
-        <h3 style={{ margin: '18px 0 8px' }}>نظام الدفع</h3>
+        <h3 style={{ margin: '18px 0 8px' }}>{t('نظام الدفع')}</h3>
         <div className="form">
-          <Field label="طريقة الدفع"><select value={method} onChange={(e) => setMethod(e.target.value)}><option value="cash">كاش</option><option value="transfer">تحويل</option><option value="cheque">شيك</option></select></Field>
-          {method === 'transfer' && <Field label="رقم التحويل"><input value={immRef.reference} onChange={(e) => setImmRef({ ...immRef, reference: e.target.value })} /></Field>}
+          <Field label={t('طريقة الدفع')}><select value={method} onChange={(e) => setMethod(e.target.value)}><option value="cash">{t('كاش')}</option><option value="transfer">{t('تحويل')}</option><option value="cheque">{t('شيك')}</option></select></Field>
+          {method === 'transfer' && <Field label={t('رقم التحويل')}><input value={immRef.reference} onChange={(e) => setImmRef({ ...immRef, reference: e.target.value })} /></Field>}
           {method === 'cheque' && <ChequeFields value={immRef} onChange={setImmRef} />}
         </div>
-        <label className="chk" style={{ marginTop: 10 }}><input type="checkbox" checked={deferred} onChange={(e) => setDeferred(e.target.checked)} /><span>آجل — يدفع جزء دلوقتي والباقي بعدين (كاش آجل / تحويل آجل / شيك آجل)</span></label>
+        <label className="chk" style={{ marginTop: 10 }}><input type="checkbox" checked={deferred} onChange={(e) => setDeferred(e.target.checked)} /><span>{t('آجل — يدفع جزء دلوقتي والباقي بعدين (كاش آجل / تحويل آجل / شيك آجل)')}</span></label>
         {deferred && <div className="form" style={{ marginTop: 10 }}>
-          <Field label="نسبة المدفوع مقدّمًا %"><input type="number" min="0" max="100" value={pct} onChange={(e) => setPct(e.target.value)} /></Field>
-          <Field label="ميعاد دفع الباقي" req><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
-          <div className="small muted" style={{ alignSelf: 'end' }}>مقدّم: <b>{money(dep)}</b> · باقي: <b>{money(total - dep)}</b> يوم {dateShort(dueDate)}</div>
+          <Field label={t('نسبة المدفوع مقدّمًا %')}><input type="number" min="0" max="100" value={pct} onChange={(e) => setPct(e.target.value)} /></Field>
+          <Field label={t('ميعاد دفع الباقي')} req><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
+          <div className="small muted" style={{ alignSelf: 'end' }}>{t('مقدّم')}: <b>{money(dep)}</b> · {t('باقي')}: <b>{money(total - dep)}</b> {lang === 'en' ? 'on' : 'يوم'} {dateShort(dueDate)}</div>
         </div>}
 
         <div className="row" style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
-          <div><span className="muted small">الإجمالي</span> <b style={{ fontSize: 22 }}>{money(total)}</b> <span className="muted small">{settings.currency || 'درهم'}</span>{discount > 0 && <span className="muted small"> (بعد خصم {money(discount)})</span>}</div>
+          <div><span className="muted small">{t('الإجمالي')}</span> <b style={{ fontSize: 22 }}>{money(total)}</b> <span className="muted small">{settings.currency || 'درهم'}</span>{discount > 0 && <span className="muted small"> ({t('بعد خصم')} {money(discount)})</span>}</div>
           <span className="sp" />
-          <button className="btn pri lg" onClick={save}>حفظ الأوردر</button>
+          <button className="btn pri lg" onClick={save}>{t('حفظ الأوردر')}</button>
         </div>
       </>}
       {weekly && <WeeklyTemplateModal boxes={boxes} onClose={() => setWeekly(false)} />}
@@ -134,7 +134,7 @@ export default function QuickOrder() {
 
 // قالب أسبوعي: نفس العميل والبوكس، بعدد مختلف في كل يوم تحدده — بينشئ أوردر مستقل لكل يوم دفعة واحدة
 function WeeklyTemplateModal({ boxes, onClose }) {
-  const { data, settings, act } = useApp();
+  const { data, settings, act, t } = useApp();
   const [c, setC] = useState(blankCustomer());
   const [boxId, setBoxId] = useState(boxes[0]?.id || '');
   const [start, setStart] = useState(addDays(iso(), 2));
@@ -146,9 +146,9 @@ function WeeklyTemplateModal({ boxes, onClose }) {
   const total = active.reduce((s, r) => s + Number(r.qty) * Number(box?.price || 0), 0);
 
   const create = () => act(async () => {
-    if (!c.customer_name.trim()) throw new Error('اكتب اسم العميل');
-    if (!box) throw new Error('اختار البوكس');
-    if (active.length === 0) throw new Error('اختار يوم واحد على الأقل وحدد العدد');
+    if (!c.customer_name.trim()) throw new Error(t('اكتب اسم العميل'));
+    if (!box) throw new Error(t('اختار البوكس'));
+    if (active.length === 0) throw new Error(t('اختار يوم واحد على الأقل وحدد العدد'));
     const customerId = await resolveCustomer(data, c);
     for (const r of active) {
       const order = {
@@ -159,36 +159,36 @@ function WeeklyTemplateModal({ boxes, onClose }) {
       };
       const orderItems = [{ box_id: box.id, box_name: box.name, qty: Number(r.qty), unit_price: box.price }];
       const id = await api.saveOrder(order, orderItems);
-      const t = Number(r.qty) * Number(box.price);
-      if (t > 0) await api.saveRow('payments', { order_id: id, amount: t, method, paid_at: iso() });
+      const lineTotal = Number(r.qty) * Number(box.price);
+      if (lineTotal > 0) await api.saveRow('payments', { order_id: id, amount: lineTotal, method, paid_at: iso() });
     }
     return active.length;
-  }, `اتعملوا ${active.length} أوردر ✓`).then((n) => { if (n) onClose(); });
+  }, `${t('اتعملوا')} ${active.length} ${t('أوردر')} ✓`).then((n) => { if (n) onClose(); });
 
   return (
-    <Modal title="قالب أسبوعي — أوردرات متكررة لعميل واحد" onClose={onClose} wide>
-      <p className="muted small">هيتعمل أوردر مستقل لكل يوم تحدده تحت، بنفس العميل والبوكس، بالعدد اللي تكتبه لكل يوم.</p>
+    <Modal title={t('قالب أسبوعي — أوردرات متكررة لعميل واحد')} onClose={onClose} wide>
+      <p className="muted small">{t('هيتعمل أوردر مستقل لكل يوم تحدده تحت، بنفس العميل والبوكس، بالعدد اللي تكتبه لكل يوم.')}</p>
       <div className="form">
-        <Field label="اسم العميل" req><input value={c.customer_name} onChange={(e) => setC({ ...c, customer_name: e.target.value })} autoFocus /></Field>
-        <Field label="اسم الشركة"><input value={c.company} onChange={(e) => setC({ ...c, company: e.target.value })} /></Field>
-        <Field label="رقم التليفون"><input dir="ltr" value={c.phone} onChange={(e) => setC({ ...c, phone: e.target.value })} /></Field>
-        <Field label="البوكس" req><select value={boxId} onChange={(e) => setBoxId(e.target.value)}>{boxes.map((b) => <option key={b.id} value={b.id}>{b.name} · {money(b.price)}</option>)}</select></Field>
-        <Field label="أول يوم في الأسبوع"><input type="date" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} /></Field>
-        <Field label="طريقة الدفع"><select value={method} onChange={(e) => setMethod(e.target.value)}><option value="cash">كاش</option><option value="transfer">تحويل</option><option value="cheque">شيك</option></select></Field>
+        <Field label={t('اسم العميل')} req><input value={c.customer_name} onChange={(e) => setC({ ...c, customer_name: e.target.value })} autoFocus /></Field>
+        <Field label={t('اسم الشركة')}><input value={c.company} onChange={(e) => setC({ ...c, company: e.target.value })} /></Field>
+        <Field label={t('رقم التليفون')}><input dir="ltr" value={c.phone} onChange={(e) => setC({ ...c, phone: e.target.value })} /></Field>
+        <Field label={t('البوكس')} req><select value={boxId} onChange={(e) => setBoxId(e.target.value)}>{boxes.map((b) => <option key={b.id} value={b.id}>{b.name} · {money(b.price)}</option>)}</select></Field>
+        <Field label={t('أول يوم في الأسبوع')}><input type="date" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} /></Field>
+        <Field label={t('طريقة الدفع')}><select value={method} onChange={(e) => setMethod(e.target.value)}><option value="cash">{t('كاش')}</option><option value="transfer">{t('تحويل')}</option><option value="cheque">{t('شيك')}</option></select></Field>
       </div>
-      <h3 style={{ margin: '14px 0 8px' }}>الأيام والعدد</h3>
+      <h3 style={{ margin: '14px 0 8px' }}>{t('الأيام والعدد')}</h3>
       <div className="grid g3">
         {rows.map((r, i) => (
           <div className="card" key={i}>
             <label className="chk"><input type="checkbox" checked={r.on} onChange={(e) => setRow(i, { on: e.target.checked })} /><span>{dateShort(addDays(start, i))}</span></label>
-            <input type="number" min="0" placeholder="العدد" disabled={!r.on} value={r.qty} onChange={(e) => setRow(i, { qty: e.target.value })} style={{ marginTop: 8 }} />
+            <input type="number" min="0" placeholder={t('العدد')} disabled={!r.on} value={r.qty} onChange={(e) => setRow(i, { qty: e.target.value })} style={{ marginTop: 8 }} />
           </div>
         ))}
       </div>
       <div className="row" style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
-        <div>{active.length} أوردر · إجمالي <b>{money(total)}</b></div>
+        <div>{active.length} {t('أوردر')} · {t('إجمالي')} <b>{money(total)}</b></div>
         <span className="sp" />
-        <button className="btn pri lg" onClick={create}>إنشاء الأوردرات</button>
+        <button className="btn pri lg" onClick={create}>{t('إنشاء الأوردرات')}</button>
       </div>
     </Modal>
   );

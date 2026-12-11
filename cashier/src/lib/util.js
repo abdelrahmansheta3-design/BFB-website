@@ -37,10 +37,10 @@ export const boxCount = (o) => (o.order_items || []).reduce((s, i) => s + i.qty,
 export const DEFAULT_PACKAGES = [{ people: 15, price: 1050 }, { people: 30, price: 2100 }, { people: 45, price: 3150 }, { people: 60, price: 4200 }];
 
 // كمية بوحدة واضحة: أقل من ١٠٠٠ بالجرام/المل، وأكتر بالكيلو/اللتر
-export const fmtQty = (n, unit) => {
+export const fmtQty = (n, unit, t = (s) => s) => {
   const v = Number(n) || 0; const a = Math.abs(v);
-  if ((unit === 'g' || unit === 'ml') && a >= 1000) return `${num(v / 1000)} ${unit === 'g' ? 'كجم' : 'لتر'}`;
-  return `${num(v)} ${UNIT[unit] || ''}`.trim();
+  if ((unit === 'g' || unit === 'ml') && a >= 1000) return `${num(v / 1000)} ${t(unit === 'g' ? 'كجم' : 'لتر')}`;
+  return `${num(v)} ${t(UNIT[unit] || '')}`.trim();
 };
 // مجموعات وبنود المصاريف. kind: goods = بضاعة (COGS) | opex = مصاريف تشغيل | capital = أصول. form: شكل الخانات اللي بتظهر.
 export const DEFAULT_GROUPS = [
