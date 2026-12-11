@@ -6,6 +6,7 @@ import Login from './pages/Login.jsx';
 import Today from './pages/Today.jsx';
 import Orders from './pages/Orders.jsx';
 import QuickOrder from './pages/QuickOrder.jsx';
+import Leads from './pages/Leads.jsx';
 import Inventory from './pages/Inventory.jsx';
 import Recipes from './pages/Recipes.jsx';
 import Dues from './pages/Dues.jsx';
@@ -28,6 +29,7 @@ export const useApp = () => useContext(Ctx);
 
 const PAGES = [
   { id: 'today', ic: '📅', label: 'النهاردة', C: Today },
+  { id: 'leads', ic: '📬', label: 'الفرص', C: Leads, admin: true },
   { id: 'quick-order', ic: '⚡', label: 'طلب سريع', C: QuickOrder, admin: true },
   { id: 'orders', ic: '🧾', label: 'الأوردرات', C: Orders, fin: true },
   { id: 'customers', ic: '👤', label: 'العملاء', C: Customers, fin: true },
@@ -104,7 +106,7 @@ export default function App() {
   }, [refresh, flash]);
 
   const alerts = useMemo(() => {
-    if (!data) return { low: [], dueToday: [], overdue: [], supOver: [], supToday: [], supSoon: [], closeDiff: [], devicePending: [] };
+    if (!data) return { low: [], dueToday: [], overdue: [], supOver: [], supToday: [], supSoon: [], closeDiff: [], devicePending: [], newLeads: [] };
     const low = data.materials.filter((m) => m.active && stockState(m) !== 'ok');
     const t = iso(); const open = (data.dues || []).filter((d) => !d.paid);
     const days = Number(data.settings?.data?.due_alert_days ?? 3);
@@ -112,7 +114,8 @@ export default function App() {
     return { low, dueToday: open.filter((d) => d.due_date === t), overdue: open.filter((d) => d.due_date < t),
       devicePending: (data.user_devices || []).filter((d) => d.status === 'pending'),
       closeDiff: (data.day_closings || []).filter((c) => c.discrepancy && c.date >= addDays(t, -3)),
-      supOver: sd.filter((e) => e.due_date < t), supToday: sd.filter((e) => e.due_date === t), supSoon: sd.filter((e) => e.due_date > t && e.due_date <= addDays(t, days)) };
+      supOver: sd.filter((e) => e.due_date < t), supToday: sd.filter((e) => e.due_date === t), supSoon: sd.filter((e) => e.due_date > t && e.due_date <= addDays(t, days)),
+      newLeads: (data.leads || []).filter((l) => l.status === 'new') };
   }, [data]);
 
   if (user === undefined) return null;
@@ -135,7 +138,7 @@ export default function App() {
     const o = data?.orders.find((x) => x.id === t.orderId);
     return o ? `أوردر #${o.order_no}` : 'أوردر جديد';
   };
-  const badge = (id) => id === 'inventory' ? alerts.low.length : id === 'dues' ? alerts.dueToday.length + alerts.overdue.length : id === 'suppliers' ? alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length : id === 'closings' ? alerts.closeDiff.length : id === 'team' ? alerts.devicePending.length : 0;
+  const badge = (id) => id === 'inventory' ? alerts.low.length : id === 'dues' ? alerts.dueToday.length + alerts.overdue.length : id === 'suppliers' ? alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length : id === 'closings' ? alerts.closeDiff.length : id === 'team' ? alerts.devicePending.length : id === 'leads' ? alerts.newLeads.length : 0;
   const { lang, t, setLang } = useLang();
   const ctx = { user, isAdmin, readOnly, data, settings, refresh, act, flash, alerts, go: openPage, openPage, openOrder, newOrder, closeTab, replaceTab, t, lang };
 

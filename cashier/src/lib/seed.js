@@ -98,7 +98,7 @@ export function seedData() {
   ];
   const expense_payments = expenses.map((e) => ({ id: uid(), expense_id: e.id, amount: e.payment_method === 'credit' ? 200 : e.amount, method: e.payment_method === 'credit' ? 'transfer' : 'cash', paid_at: e.expense_date, note: '' }));
   return {
-    suppliers, supplier_items, vehicles: [van], expenses, expense_payments, month_locks: [], inventory_counts: [], day_closings: [], staff_invites: [],
+    suppliers, supplier_items, vehicles: [van], expenses, expense_payments, month_locks: [], inventory_counts: [], day_closings: [], staff_invites: [], leads: [],
     settings: { id: 1, data: {
       reminder_email: '', attribution_options: ['عبدالرحمن', 'سوشيال ميديا', 'المالك'],
       source_options: ['واتساب', 'مكالمة', 'انستجرام', 'تيك توك', 'سناب شات', 'فيسبوك', 'لينكد إن', 'جوجل', 'ترشيح عميل', 'عميل متكرر'],

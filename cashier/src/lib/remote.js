@@ -75,6 +75,7 @@ export const remote = {
       employees: sel('employees').order('created_at').then(ok), hr_adjustments: sel('hr_adjustments').then(ok),
       staff_invites: sel('staff_invites').order('created_at', { ascending: false }).then(ok), profiles: sel('profiles').order('created_at').then(ok),
       activity_log: sel('activity_log').order('created_at', { ascending: false }).limit(300).then(ok),
+      leads: sel('leads').order('created_at', { ascending: false }).limit(500).then(ok),
     });
     const keys = Object.keys(jobs); const vals = await Promise.all(Object.values(jobs));
     const out = Object.fromEntries(keys.map((k, i) => [k, vals[i]]));
@@ -93,6 +94,7 @@ export const remote = {
     return ok(await supabase.rpc('save_order', { p_order: o, p_items: items }));
   },
   async setStatus(id, status) { ok(await supabase.rpc('set_order_status', { p_id: id, p_status: status })); },
+  async updateLead(id, patch) { ok(await supabase.rpc('update_lead', { p_id: id, p_patch: patch })); },
   async deleteOrder(id) { ok(await supabase.rpc('delete_order', { p_id: id })); },
   async receiveStock(materialId, qty, note, unitCost) { ok(await supabase.rpc('receive_stock', { p_material: materialId, p_qty: qty, p_note: note || null, p_unit_cost: unitCost || null })); },
   async adjustStock(materialId, delta, note) { ok(await supabase.rpc('adjust_stock', { p_material: materialId, p_delta: delta, p_note: note || null })); },

@@ -76,6 +76,9 @@ export default function Today() {
       {isAdmin && alerts.dueToday.length + alerts.overdue.length > 0 && <div className="banner bad">💰 <span>{alerts.dueToday.length} مستحق النهاردة · {alerts.overdue.length} متأخر</span><span className="sp" /><button className="btn sm" onClick={() => go('dues')}>المدفوعات</button></div>}
       {isAdmin && alerts.supOver.length + alerts.supToday.length + alerts.supSoon.length > 0 && <div className="banner bad">🧾 <span>{alerts.supToday.length > 0 ? <b>ادفع النهاردة لـ {alerts.supToday.length} مورد · </b> : null}{alerts.supOver.length > 0 ? `${alerts.supOver.length} متأخر · ` : ''}{alerts.supSoon.length > 0 ? `${alerts.supSoon.length} قرّب ميعاده` : ''}</span><span className="sp" /><button className="btn sm" onClick={() => go('suppliers')}>حساب الموردين</button></div>}
       {isAdmin && alerts.devicePending.length > 0 && <div className="banner bad">🔐 <span>{alerts.devicePending.length} جهاز جديد بيطلب موافقة دخول</span><span className="sp" /><button className="btn sm" onClick={() => go('team')}>المستخدمين</button></div>}
+      {isAdmin && alerts.newLeads.length > 0 && <div className="banner info" style={{ display: 'block' }}>📬 <b>{alerts.newLeads.length} استفسار جديد من الموقع:</b>
+        <div className="chips" style={{ marginTop: 6 }}>{alerts.newLeads.slice(0, 6).map((l) => <span key={l.id} className="chip">{l.name}{l.boxes ? ` · ${l.boxes} بوكس` : ''}{l.boxes > 50 ? ' ⚠' : ''}</span>)}</div>
+        <button className="btn sm" style={{ marginTop: 8 }} onClick={() => go('leads')}>الفرص</button></div>}
       <div className="days">
         {days.map((d) => (
           <div key={d} className={'day' + (d === day ? ' on' : '')} onClick={() => setDay(d)}>

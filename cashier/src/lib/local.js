@@ -110,7 +110,7 @@ export const local = {
     const out = { settings: d.settings, boxes: d.boxes, box_items: d.box_items, materials: d.materials, orders: d.orders };
     if (!acct) Object.assign(out, { day_closings: d.day_closings.filter((c) => admin || c.user_id === me()?.id), stock_movements: d.stock_movements.slice(0, 300) });
     if (fin) Object.assign(out, { payments: d.payments, dues: d.dues, supplier_items: d.supplier_items, customers: d.customers, suppliers: d.suppliers, vehicles: d.vehicles, expenses: d.expenses, expense_payments: d.expense_payments, month_locks: d.month_locks, inventory_counts: d.inventory_counts, payroll: payrollTotals(d) });
-    if (admin) Object.assign(out, { user_devices: d.user_devices, employees: d.employees, hr_adjustments: d.hr_adjustments, staff_invites: d.staff_invites, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300) });
+    if (admin) Object.assign(out, { user_devices: d.user_devices, employees: d.employees, hr_adjustments: d.hr_adjustments, staff_invites: d.staff_invites, profiles: d.profiles.map(strip), activity_log: d.activity_log.slice(0, 300), leads: d.leads || [] });
     return JSON.parse(JSON.stringify(out));
   },
   async saveRow(table, row) {
@@ -124,6 +124,7 @@ export const local = {
     save(); return r;
   },
   async deleteRow(table, id) { need(isAdmin()); if (table === 'expenses') return this.deleteExpense(id); const d = load(); d[table] = d[table].filter((x) => x.id !== id); save(); },
+  async updateLead(id, patch) { need(isAdmin()); const d = load(); d.leads = d.leads || []; const l = d.leads.find((x) => x.id === id); if (l) Object.assign(l, patch, { updated_at: new Date().toISOString() }); save(); },
   async saveOrder(order, items) {
     need(isAdmin()); const d = load(); if (!items.length) throw new Error('الطلب لازم يكون فيه بوكس واحد على الأقل');
     const subtotal = items.reduce((s, i) => s + i.qty * (Number(i.unit_price) || 0), 0); const discount = Number(order.discount) || 0;

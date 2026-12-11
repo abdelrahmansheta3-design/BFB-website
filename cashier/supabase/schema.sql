@@ -1090,3 +1090,40 @@ grant select, insert, update, delete on all tables in schema public to authentic
 grant usage, select on all sequences in schema public to authenticated;
 alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
 alter default privileges in schema public grant usage, select on sequences to authenticated;
+
+-- =====================================================================
+--  الفرص (Leads): استفسارات من الموقع — بتتسجل من edge function بالـservice role،
+--  مش من الواجهة مباشرة، فمفيش داعي لصلاحية anon/authenticated على الجدول ده.
+-- =====================================================================
+create table if not exists public.leads (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null,
+  phone       text,
+  email       text,
+  company     text,
+  message     text,
+  boxes       int,                  -- عدد البوكسات المطلوب لو مذكور في الاستفسار
+  source      text not null default 'website',   -- الموقع / حملة إعلانية / غيره
+  status      text not null default 'new' check (status in ('new','contacted','quoted','won','lost')),
+  notes       text,
+  converted_customer_id uuid references public.customers on delete set null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists leads_status_idx on public.leads (status);
+alter table public.leads enable row level security;
+drop policy if exists p_leads_staff on public.leads;
+create policy p_leads_staff on public.leads for all using (public.is_admin()) with check (public.is_admin());
+
+create or replace function public.update_lead(p_id uuid, p_patch jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  update leads set
+    status = coalesce(p_patch->>'status', status),
+    notes = coalesce(p_patch->>'notes', notes),
+    converted_customer_id = coalesce(nullif(p_patch->>'converted_customer_id','')::uuid, converted_customer_id),
+    updated_at = now()
+  where id = p_id;
+end $$;
+grant execute on function public.update_lead(uuid, jsonb) to authenticated;
