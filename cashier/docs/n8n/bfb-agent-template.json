@@ -39,7 +39,7 @@
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 1,
       "position": [
-        440,
+        660,
         300
       ],
       "parameters": {
@@ -47,7 +47,7 @@
         "type": "SHA256",
         "value": "={{ $json.signing_string }}",
         "dataPropertyName": "expected",
-        "secret": "={{ $vars.AI_SHARED_SECRET }}",
+        "secret": "={{ $('🔑 Secret (paste AI_SHARED_SECRET here)').first().json.secret }}",
         "encoding": "hex"
       }
     },
@@ -57,7 +57,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        660,
+        880,
         300
       ],
       "parameters": {
@@ -70,7 +70,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        880,
+        1100,
         300
       ],
       "parameters": {
@@ -90,7 +90,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
       "position": [
-        1100,
+        1320,
         480
       ],
       "parameters": {
@@ -107,7 +107,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
       "position": [
-        1100,
+        1320,
         200
       ],
       "parameters": {
@@ -124,7 +124,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1320,
+        1540,
         200
       ],
       "parameters": {
@@ -137,7 +137,7 @@
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 1,
       "position": [
-        1540,
+        1760,
         200
       ],
       "parameters": {
@@ -145,7 +145,7 @@
         "type": "SHA256",
         "value": "={{ $json.signing_string }}",
         "dataPropertyName": "signature",
-        "secret": "={{ $vars.AI_SHARED_SECRET }}",
+        "secret": "={{ $('🔑 Secret (paste AI_SHARED_SECRET here)').first().json.secret }}",
         "encoding": "hex"
       }
     },
@@ -155,7 +155,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1760,
+        1980,
         200
       ],
       "parameters": {
@@ -187,7 +187,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1980,
+        2200,
         200
       ],
       "parameters": {
@@ -209,7 +209,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2200,
+        2420,
         120
       ],
       "parameters": {
@@ -222,7 +222,7 @@
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 1,
       "position": [
-        2420,
+        2640,
         120
       ],
       "parameters": {
@@ -230,7 +230,7 @@
         "type": "SHA256",
         "value": "={{ $json.signing_string }}",
         "dataPropertyName": "signature",
-        "secret": "={{ $vars.AI_SHARED_SECRET }}",
+        "secret": "={{ $('🔑 Secret (paste AI_SHARED_SECRET here)').first().json.secret }}",
         "encoding": "hex"
       }
     },
@@ -240,7 +240,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2640,
+        2860,
         120
       ],
       "parameters": {
@@ -272,7 +272,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2200,
+        2420,
         360
       ],
       "parameters": {
@@ -285,7 +285,7 @@
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 1,
       "position": [
-        2420,
+        2640,
         360
       ],
       "parameters": {
@@ -293,7 +293,7 @@
         "type": "SHA256",
         "value": "={{ $json.signing_string }}",
         "dataPropertyName": "signature",
-        "secret": "={{ $vars.AI_SHARED_SECRET }}",
+        "secret": "={{ $('🔑 Secret (paste AI_SHARED_SECRET here)').first().json.secret }}",
         "encoding": "hex"
       }
     },
@@ -303,7 +303,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2640,
+        2860,
         360
       ],
       "parameters": {
@@ -328,6 +328,32 @@
         "body": "={{ $json.raw }}",
         "options": {}
       }
+    },
+    {
+      "id": "88007444-bb11-4f51-a14a-a93283e55b2a",
+      "name": "🔑 Secret (paste AI_SHARED_SECRET here)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "acf51345-743c-4241-88e3-1a177af31bb8",
+              "name": "secret",
+              "value": "PASTE_YOUR_AI_SHARED_SECRET_HERE",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "notes": "Paste the same AI_SHARED_SECRET you saved in Supabase. This is the only place to paste it."
     }
   ],
   "connections": {
@@ -346,7 +372,7 @@
       "main": [
         [
           {
-            "node": "HMAC of request",
+            "node": "🔑 Secret (paste AI_SHARED_SECRET here)",
             "type": "main",
             "index": 0
           }
@@ -493,6 +519,17 @@
         [
           {
             "node": "Failed: build",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔑 Secret (paste AI_SHARED_SECRET here)": {
+      "main": [
+        [
+          {
+            "node": "HMAC of request",
             "type": "main",
             "index": 0
           }

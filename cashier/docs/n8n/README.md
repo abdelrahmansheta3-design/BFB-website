@@ -7,8 +7,8 @@ sends `job.started`, runs one OpenRouter call with the model chosen in the CRM (
 `job.completed` (with tokens and real cost) or `job.failed`. All callbacks are signed.
 
 Set up:
-1. The secret: the 4 "Crypto" nodes read `{{ $vars.AI_SHARED_SECRET }}` (n8n Variables). If your n8n plan has no Variables,
-   use `{{ $env.AI_SHARED_SECRET }}` (self-hosted) or paste the secret into those 4 nodes' Secret field.
+1. The secret: paste AI_SHARED_SECRET once, in the node "🔑 Secret (paste AI_SHARED_SECRET here)". All 4 Crypto nodes read it from there.
+   (It will appear in n8n execution logs of that node; turn off saving successful executions in workflow settings if you prefer.)
 2. OpenRouter: create a Header Auth credential (name `Authorization`, value `Bearer <key>`) and select it on the AGENT WORK node.
 3. Change the Webhook path per agent (e.g. `bfb-v1-sales`), activate the workflow, copy the **Production URL**
    into CRM → مساحة AI → agent → الإعدادات.
