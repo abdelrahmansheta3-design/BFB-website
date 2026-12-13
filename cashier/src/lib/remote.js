@@ -124,8 +124,10 @@ export const remote = {
       sel('ai_messages').order('created_at', { ascending: false }).limit(800).then(ok),
       sel('settings').then(ok),
     ]);
+    // ai_records arrives with Phase 2; tolerate it missing so the page still loads before the migration.
+    const records = await sel('ai_records').order('created_at', { ascending: false }).limit(1500).then(ok).catch(() => []);
     const d = settings[0]?.data || {};
-    return { agents, jobs, events: events.reverse(), approvals, messages: messages.reverse(), kill: d.ai_kill_switch === true, testMode: d.ai_test_mode !== false };
+    return { agents, jobs, events: events.reverse(), approvals, messages: messages.reverse(), records, kill: d.ai_kill_switch === true, testMode: d.ai_test_mode !== false };
   },
   async aiSend(agentId, message) {
     const { data, error } = await supabase.functions.invoke('ai-gateway/jobs', { body: { agent_id: agentId, message, idempotency_key: crypto.randomUUID() } });

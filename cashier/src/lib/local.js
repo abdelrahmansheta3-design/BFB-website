@@ -246,7 +246,7 @@ export const local = {
   // ===== AI OS — demo mode: same rules as the SQL functions, only the mock workflow can run =====
   async loadAI() {
     need(isAdmin()); const d = load(); const sd = d.settings.data;
-    return { agents: [...d.ai_agents].sort((a, b) => a.sort - b.sort), jobs: [...d.ai_jobs].reverse(), events: d.ai_job_events, approvals: [...d.ai_approvals].reverse(), messages: d.ai_messages, kill: sd.ai_kill_switch === true, testMode: sd.ai_test_mode !== false };
+    return { agents: [...d.ai_agents].sort((a, b) => a.sort - b.sort), jobs: [...d.ai_jobs].reverse(), events: d.ai_job_events, approvals: [...d.ai_approvals].reverse(), messages: d.ai_messages, records: d.ai_records || [], kill: sd.ai_kill_switch === true, testMode: sd.ai_test_mode !== false };
   },
   async aiSend(agentId, message) {
     need(isAdmin()); const d = load(); const a = d.ai_agents.find((x) => x.id === agentId); const now = new Date().toISOString();
@@ -271,7 +271,7 @@ export const local = {
   async aiCancel(id) { need(isAdmin()); const d = load(); const j = d.ai_jobs.find((x) => x.id === id); if (['succeeded', 'failed', 'cancelled'].includes(j.status)) throw new Error('job already ' + j.status); j.status = j.status === 'queued' ? 'cancelled' : 'cancel_requested'; save(); return j.status; },
   async aiSetAgent(id, patch) {
     need(isAdmin()); const a = load().ai_agents.find((x) => x.id === id);
-    if ('workflow_url' in patch && patch.workflow_url && !/^(https:\/\/|mock:\/\/echo$|builtin:\/\/hania$)/.test(patch.workflow_url)) throw new Error('workflow_url must be https:// or mock://echo');
+    if ('workflow_url' in patch && patch.workflow_url && !/^(https:\/\/|mock:\/\/(echo|sales|procurement|manager)$|builtin:\/\/hania$)/.test(patch.workflow_url)) throw new Error('workflow_url must be https:// or mock://echo');
     if ('external_comm' in patch) need(me()?.role === 'owner');
     Object.assign(a, patch, { workflow_url: 'workflow_url' in patch ? (patch.workflow_url || null) : a.workflow_url }); log('ai_agent_config', { agent: id }); save();
   },

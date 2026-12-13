@@ -14,6 +14,7 @@ Base: `https://<project-ref>.supabase.co/functions/v1/ai-gateway`
 | POST | `/jobs` | CRM user | Supabase JWT (owner/manager, approved device) |
 | POST | `/jobs/{job_id}/dispatch` | CRM user | Supabase JWT (owner/manager) — dispatches a queued job (after retry) |
 | POST | `/jobs/{job_id}/events` | n8n | HMAC (below) |
+| POST | `/jobs/{job_id}/subtasks` | n8n (AI Manager) | HMAC — opens a sub-task for another agent (v1.1) |
 | POST | `/approvals/{approval_id}/consume` | n8n | HMAC (below) |
 | GET | `/health` | anyone | none; returns no secrets |
 
@@ -116,3 +117,56 @@ or the agent's `external_comm` permission is off. **If `execute_for_real` is fal
 - `settings.data.ai_test_mode` (default **true**) is copied onto every job as `test_mode`.
 - `settings.data.ai_kill_switch` blocks new jobs, retries and every `consume`. Owner or manager can switch it on; only the owner can switch it off.
 - `workflow_url = mock://echo` runs a built-in test double inside the gateway: no network, no cost, marked `source = mock`.
+
+
+## 8. v1.1 additions (backwards compatible; the contract string stays `bfb.ai.v1`)
+
+### 8.1 Records: what the agent actually produced
+Any event (`job.progress`, `job.completed`, ...) may carry `records`. The CRM stores each one in `ai_records`, so the agent's
+profile → **Outputs** tab shows exactly what it did. Max 200 per event; send more in several `job.progress` events.
+
+```json
+{ "contract": "bfb.ai.v1", "event_id": "n8n-<execution>-leads-1", "type": "job.progress", "progress": 40,
+  "message": "Found 12 decision-makers",
+  "records": [
+    { "kind": "lead", "key": "sara@samana.ae", "title": "Head of Channel Partners", "status": "verified",
+      "data": { "name": "Sara A", "company": "Samana", "title": "Head of Channel Partners", "email": "sara@samana.ae",
+                "phone": "+971...", "linkedin": "https://linkedin.com/in/...", "website": "https://...", "apollo_id": "...", "credits": 1 },
+      "sources": [{ "url": "https://..." }], "cost_usd": 0.002 }
+  ] }
+```
+
+| Field | Rule |
+| --- | --- |
+| `kind` | lowercase word. Known kinds get their own table in the CRM: `lead`, `research`, `email_draft`, `qc_review`, `campaign_enrollment`, `email_sent`, `reply`, `bounce`, `unsubscribe`, `supplier`, `quote`, `comparison`, `rfq`, `po_draft`, `price_history`, `document`, `plan`, `content`, `note` |
+| `key` | optional dedup key. Same `kind` + `key` **updates** the record (data is merged) instead of duplicating. Use email / Apollo id / Instantly id / supplier+product |
+| `data` | object; the CRM columns read these field names (see table below), anything else is kept and shown raw |
+| `status`, `title`, `sources`, `cost_usd` | optional |
+
+Field names the CRM shows per kind: lead `name, company, title, email, phone, linkedin, website, apollo_id, credits` ·
+email_draft `to, subject, body, words, version` · qc_review `result, checks` · email_sent `to, subject, campaign, sent_at, instantly_id` ·
+reply `from, interested, text` · bounce `email, reason` · unsubscribe `email` · campaign_enrollment `campaign, email` ·
+supplier `name, type, city, moq, payment_terms, phone, website` · quote `supplier, product, pack, price_aed, unit_price_aed, unit` ·
+comparison `product, best, saving_per_unit_aed, note` · rfq `supplier, items` · po_draft `supplier, total_aed, items`.
+
+**Leads go into the CRM leads list automatically** (kind `lead` with an email or company; dedup by email, case-insensitive;
+source `ai:<agent>` or `ai:<agent>:test`). The CRM is the source of truth: workflows must not write leads straight into
+Google Sheets; the Sheet is fed from the CRM (one writer only).
+
+`email_sent` must be reported only after Instantly confirms the send (webhook or API), never when the request was made.
+
+### 8.2 Sub-tasks (AI Manager orchestration)
+The dispatch payload now includes `subtask_url`. An orchestrating workflow POSTs (signed like events):
+
+```json
+{ "contract": "bfb.ai.v1", "agent_id": "lead_generation", "message": "Find 10 decision-makers at Samana and Ellington",
+  "idempotency_key": "mgr-<execution>-1" }
+```
+Response: `{ "job_id", "trace_id", "duplicate", "dispatch": {...} }`. The CRM checks the emergency stop, that the agent is
+configured/enabled/not paused, its daily task and budget limits, depth ≤ 3, ≤ 20 sub-tasks per job, no self-assignment.
+The sub-task shares the parent's `trace_id`, so the whole chain appears in one timeline. Test mode is inherited.
+
+### 8.3 Test doubles
+`workflow_url` may be `mock://echo`, `mock://sales` (sample leads, research, email draft, QC, and an approval request),
+`mock://procurement` (sample suppliers, quotes per kg, comparison) or `mock://manager` (opens sub-tasks for every enabled agent on
+`mock://sales`/`mock://procurement`). Everything is labelled TEST, costs 0, contacts no one.

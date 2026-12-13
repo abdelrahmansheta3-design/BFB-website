@@ -10,7 +10,7 @@
 // OPENROUTER_API_KEY (for built-in agents such as Hania: workflow_url = builtin://hania).
 // SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { CONTRACT_VERSION, validateEvent, verify, sign } from '../_shared/ai-contract.js';
+import { CONTRACT_VERSION, validateEvent, validateSubtask, verify, sign } from '../_shared/ai-contract.js';
 import { TOOLS, HANIA_SYSTEM, dubaiToday } from '../_shared/hania-tools.js';
 
 const CORS = {
@@ -37,14 +37,61 @@ const evId = (job: string, what: string) => `gw:${job}:${what}:${Date.now()}:${+
 const apply = (sb: ReturnType<typeof service>, job: string, type: string, extra: Record<string, unknown> = {}, source = 'gateway') =>
   sb.rpc('ai_apply_event', { p_job: job, p_event: { contract: CONTRACT_VERSION, event_id: evId(job, type), type, ...extra }, p_source: source });
 
-// Test double: lets the whole pipeline be exercised with no n8n and no paid API. Jobs stay test_mode.
-async function runMock(sb: ReturnType<typeof service>, job: any) {
-  await apply(sb, job.id, 'job.started', { message: 'MOCK workflow started (no external call, no cost)' }, 'mock');
-  await apply(sb, job.id, 'job.progress', { progress: 50, message: 'MOCK: read the request' }, 'mock');
-  await apply(sb, job.id, 'job.completed', {
-    summary: `TEST MODE — mock reply. No real agent is connected yet. Your request was: "${String(job.input?.message ?? '').slice(0, 300)}"`,
-    usage: { model: 'mock', input_tokens: 0, output_tokens: 0, cost_usd: 0 },
-  }, 'mock');
+// Test doubles: exercise the whole pipeline (events, records, approvals, sub-tasks) with no n8n and no paid API.
+// Everything they produce is clearly marked TEST and stays test_mode.
+const applyRecords = (sb: ReturnType<typeof service>, job: string, records: unknown[]) => sb.rpc('ai_apply_records', { p_job: job, p_records: records });
+
+const MOCK_DATA: Record<string, (job: any) => { records: any[]; summary: string; approval?: any }> = {
+  echo: (job) => ({ records: [], summary: `TEST MODE — mock reply. No real agent is connected yet. Your request was: "${String(job.input?.message ?? '').slice(0, 300)}"` }),
+  sales: (job) => {
+    const t = String(job.id).slice(0, 8);
+    return {
+      summary: 'TEST MODE — mock sales run: 2 sample leads, 1 email draft, QC passed, waiting for your approval to send (nothing will be sent).',
+      records: [
+        { kind: 'research', key: `mock-research-${t}`, title: 'TEST · Sample Developer launch', data: { company: 'TEST Sample Developer', finding: 'Broker briefing for a new tower next week (sample).' }, sources: [{ url: 'https://example.com/test-launch' }] },
+        { kind: 'lead', key: `mock-lead-a-${t}@example.com`, title: 'TEST · Head of Channel Partners', status: 'unverified', data: { name: 'TEST Contact A', company: 'TEST Sample Developer', title: 'Head of Channel Partners', email: `mock-lead-a-${t}@example.com`, linkedin: 'https://linkedin.com/in/test', website: 'https://example.com' } },
+        { kind: 'lead', key: `mock-lead-b-${t}@example.com`, title: 'TEST · Broker Relations Manager', status: 'unverified', data: { name: 'TEST Contact B', company: 'TEST Sample Developer', title: 'Broker Relations Manager', email: `mock-lead-b-${t}@example.com` } },
+        { kind: 'email_draft', key: `mock-email-${t}`, title: 'Your next broker briefing', status: 'awaiting_approval', data: { to: `mock-lead-a-${t}@example.com`, subject: 'Your next broker briefing', body: 'TEST draft — calm, under 90 words.', words: 74 } },
+        { kind: 'qc_review', key: `mock-qc-${t}`, title: 'QC: PASS', status: 'pass', data: { checks: ['under 90 words', 'no discounts', 'no invented facts'], reviewer: 'mock' } },
+      ],
+      approval: { action: 'send_sales_email', target: 'TEST Sample Developer', recipients: [`mock-lead-a-${t}@example.com`], content: { subject: 'Your next broker briefing', body: 'TEST draft — calm, under 90 words.' }, purpose: 'TEST: shows how a send waits for your approval', estimated_cost_usd: 0 },
+    };
+  },
+  procurement: (job) => {
+    const t = String(job.id).slice(0, 8);
+    return {
+      summary: 'TEST MODE — mock procurement run: 2 sample suppliers, 2 quotes normalised per kg, 1 comparison.',
+      records: [
+        { kind: 'supplier', key: `mock-sup-a-${t}`, title: 'TEST Supplier A', data: { name: 'TEST Supplier A', type: 'distributor', city: 'Dubai', moq: '10 kg', payment_terms: '30 days' }, sources: [{ url: 'https://example.com/supplier-a' }] },
+        { kind: 'supplier', key: `mock-sup-b-${t}`, title: 'TEST Supplier B', data: { name: 'TEST Supplier B', type: 'wholesaler', city: 'Sharjah', moq: '25 kg', payment_terms: 'cash' } },
+        { kind: 'quote', key: `mock-q-a-${t}`, title: 'Halloumi 1 kg — A', data: { supplier: 'TEST Supplier A', product: 'Halloumi', pack: '1 kg', price_aed: 32, unit_price_aed: 32, unit: 'kg' } },
+        { kind: 'quote', key: `mock-q-b-${t}`, title: 'Halloumi 2.5 kg — B', data: { supplier: 'TEST Supplier B', product: 'Halloumi', pack: '2.5 kg', price_aed: 72.5, unit_price_aed: 29, unit: 'kg' } },
+        { kind: 'comparison', key: `mock-cmp-${t}`, title: 'Halloumi: B is 3 AED/kg cheaper', data: { product: 'Halloumi', best: 'TEST Supplier B', saving_per_unit_aed: 3, unit: 'kg', note: 'same product grade (sample)' } },
+      ],
+    };
+  },
+};
+
+async function runMock(sb: ReturnType<typeof service>, job: any, kind: string) {
+  const m = (MOCK_DATA[kind] ?? MOCK_DATA.echo)(job);
+  await apply(sb, job.id, 'job.started', { message: `MOCK ${kind} workflow started (no external call, no cost)` }, 'mock');
+  if (m.records.length) { await applyRecords(sb, job.id, m.records); await apply(sb, job.id, 'job.progress', { progress: 70, message: `MOCK: stored ${m.records.length} records` }, 'mock'); }
+  if (m.approval) { await apply(sb, job.id, 'approval.requested', { message: 'MOCK: waiting for approval', approval: m.approval }, 'mock'); }
+  await apply(sb, job.id, 'job.completed', { summary: m.summary, usage: { model: 'mock', input_tokens: 0, output_tokens: 0, cost_usd: 0 } }, 'mock');
+}
+
+// mock://manager: splits the request into sub-tasks for every enabled agent that runs a sales/procurement mock.
+async function runMockManager(sb: ReturnType<typeof service>, job: any) {
+  await apply(sb, job.id, 'job.started', { message: 'MOCK manager started' }, 'mock');
+  const { data: agents } = await sb.from('ai_agents').select('id,name,workflow_url,enabled,paused').in('workflow_url', ['mock://sales', 'mock://procurement']);
+  const kids: string[] = [];
+  for (const a of (agents ?? []).filter((x: any) => x.enabled && !x.paused)) {
+    const { data, error } = await sb.rpc('ai_create_child_job', { p_parent: job.id, p_agent: a.id, p_message: `TEST sub-task from manager: ${String(job.input?.message ?? '').slice(0, 200)}`, p_idem: `mockmgr:${job.id}:${a.id}` });
+    if (error) { await apply(sb, job.id, 'job.log', { message: `Could not assign ${a.name}: ${error.message}` }, 'mock'); continue; }
+    kids.push(a.name);
+    await dispatch(data.job_id);
+  }
+  await apply(sb, job.id, 'job.completed', { summary: kids.length ? `TEST MODE — assigned to ${kids.join(', ')}. Open their timelines for results.` : 'TEST MODE — no agent runs mock://sales or mock://procurement, nothing to assign.', usage: { model: 'mock', cost_usd: 0 } }, 'mock');
 }
 
 // A client that acts as the signed-in CRM user, so is_admin(), the device lock and RLS all apply.
@@ -133,7 +180,8 @@ async function dispatch(jobId: string) {
   const { data: job } = await sb.from('ai_jobs').select('*').eq('id', jobId).single();
   const { data: agent } = await sb.from('ai_agents').select('*').eq('id', job.agent_id).single();
   const url = agent.workflow_url as string;
-  if (url === 'mock://echo') { await runMock(sb, job); return { ok: true, mode: 'mock' }; }
+  if (url === 'mock://manager') { await runMockManager(sb, job); return { ok: true, mode: 'mock' }; }
+  if (url.startsWith('mock://')) { await runMock(sb, job, url.slice(7)); return { ok: true, mode: 'mock' }; }
   if (url === 'builtin://hania') {
     try { return await runHania(sb, job, agent); }
     catch (e) { await apply(sb, jobId, 'job.failed', { error: { code: 'builtin_error', message: String((e as Error).message).slice(0, 300) } }); return { ok: false, error: 'builtin_error' }; }
@@ -145,7 +193,7 @@ async function dispatch(jobId: string) {
     agent: { id: agent.id, name: agent.name, department: agent.department, title: agent.title, model: agent.model, instructions: agent.instructions,
              limits: { daily_budget_usd: agent.daily_budget_usd, max_retries: agent.max_retries }, approval_actions: agent.approval_actions, external_comm: agent.external_comm },
     input: job.input, test_mode: job.test_mode, retry_count: job.retry_count,
-    callback_url: callback, approval_consume_url: `${URL_}/functions/v1/ai-gateway/approvals/{approval_id}/consume`,
+    callback_url: callback, subtask_url: `${URL_}/functions/v1/ai-gateway/jobs/${jobId}/subtasks`, approval_consume_url: `${URL_}/functions/v1/ai-gateway/approvals/{approval_id}/consume`,
   });
   const ts = String(Math.floor(Date.now() / 1000));
   try {
@@ -187,7 +235,24 @@ Deno.serve(async (req) => {
       const { data, error } = await service().rpc('ai_apply_event', { p_job: m[1], p_event: s.body, p_source: 'n8n' });
       if (error) return err(500, 'db_error', error.message);
       if (!data.ok) return err(data.error === 'unknown_job' ? 404 : 409, data.error, 'event rejected');
-      return json({ contract: CONTRACT_VERSION, ...data });
+      let records = null;
+      if (!data.duplicate && Array.isArray(s.body.records) && s.body.records.length) {
+        const r = await service().rpc('ai_apply_records', { p_job: m[1], p_records: s.body.records });
+        records = r.error ? { ok: false, error: r.error.message } : r.data;
+      }
+      return json({ contract: CONTRACT_VERSION, ...data, records });
+    }
+
+    // An orchestrating workflow (AI Manager) opens a sub-task for another agent. Signed like events.
+    m = path.match(/^\/jobs\/([0-9a-f-]{36})\/subtasks$/);
+    if (req.method === 'POST' && m) {
+      const s = await signedBody(req); if (s.error) return s.error;
+      const problems = validateSubtask(s.body);
+      if (problems.length) return err(422, 'invalid_subtask', 'sub-task does not match bfb.ai.v1', problems);
+      const { data, error } = await service().rpc('ai_create_child_job', { p_parent: m[1], p_agent: s.body.agent_id, p_message: s.body.message, p_idem: s.body.idempotency_key ?? null });
+      if (error) return err(409, 'rejected', error.message);
+      if (data.duplicate) return json({ contract: CONTRACT_VERSION, ...data });
+      return json({ contract: CONTRACT_VERSION, ...data, dispatch: await dispatch(data.job_id) });
     }
 
     m = path.match(/^\/approvals\/([0-9a-f-]{36})\/consume$/);

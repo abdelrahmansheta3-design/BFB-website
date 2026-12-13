@@ -74,3 +74,23 @@ describe('agent status comes only from records', () => {
     expect(s.completed_today).toBe(1); expect(s.cost_today_usd).toBeNull(); expect(s.success_rate).toBe(1);
   });
 });
+
+describe('records and sub-tasks (v1.1, additive)', async () => {
+  const { validateEvent, validateSubtask } = await import('../supabase/functions/_shared/ai-contract.js');
+  const base = { contract: 'bfb.ai.v1', event_id: 'evt-12345678', type: 'job.progress' };
+  it('accepts events with valid records and old events without them', () => {
+    expect(validateEvent(base)).toEqual([]);
+    expect(validateEvent({ ...base, records: [{ kind: 'lead', key: 'a@b.ae', data: { email: 'a@b.ae' }, sources: [{ url: 'https://x.ae' }] }] })).toEqual([]);
+  });
+  it('rejects bad records', () => {
+    expect(validateEvent({ ...base, records: {} }).join()).toMatch(/records: array/);
+    expect(validateEvent({ ...base, records: [{ kind: 'Lead!' }] }).join()).toMatch(/kind/);
+    expect(validateEvent({ ...base, records: [{ kind: 'lead', data: [] }] }).join()).toMatch(/data: object/);
+    expect(validateEvent({ ...base, records: [{ kind: 'lead', sources: [{ url: 'javascript:x' }] }] }).join()).toMatch(/sources/);
+    expect(validateEvent({ ...base, records: Array.from({ length: 201 }, () => ({ kind: 'note' })) }).join()).toMatch(/200/);
+  });
+  it('validates sub-task requests', () => {
+    expect(validateSubtask({ contract: 'bfb.ai.v1', agent_id: 'lead_generation', message: 'find 5' })).toEqual([]);
+    expect(validateSubtask({ contract: 'bfb.ai.v1', agent_id: 'DROP', message: '' }).length).toBe(2);
+  });
+});

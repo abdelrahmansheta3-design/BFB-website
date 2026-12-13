@@ -98,11 +98,12 @@ export default function AIWorkspace() {
           </div>
           <p className="muted small" style={{ margin: '8px 0 12px' }}>{agent.description}</p>
           <div className="tabs" style={{ marginBottom: 12 }}>
-            {[['chat', 'المحادثة'], ['tasks', 'المهام'], ['overview', 'الأداء'], ['settings', 'الإعدادات']].map(([k, l]) => (
+            {[['chat', 'المحادثة'], ['outputs', 'النتايج'], ['tasks', 'المهام'], ['overview', 'الأداء'], ['settings', 'الإعدادات']].map(([k, l]) => (
               <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{t(l)}</button>
             ))}
           </div>
           {tab === 'chat' && <Chat agent={agent} st={status[agent.id]} ai={ai} run={run} t={t} onJob={setOpenJob} />}
+          {tab === 'outputs' && <Outputs records={(ai.records || []).filter((r) => r.agent_id === agent.id)} t={t} onJob={setOpenJob} />}
           {tab === 'tasks' && <Tasks jobs={ai.jobs.filter((j) => j.agent_id === agent.id)} t={t} onJob={setOpenJob} />}
           {tab === 'overview' && <Overview agent={agent} ai={ai} t={t} />}
           {tab === 'settings' && <Settings agent={agent} run={run} t={t} isOwner={user.role === 'owner'} />}
@@ -121,7 +122,7 @@ function Chat({ agent, st, ai, run, t, onJob }) {
   const msgs = ai.messages.filter((m) => m.agent_id === agent.id);
   const jobOf = (id) => ai.jobs.find((j) => j.id === id);
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [msgs.length]);
-  const blocked = ai.kill ? 'الإيقاف الطارئ شغّال' : st === 'not_configured' ? 'الـAgent ده مش متوصّل بـworkflow لسه. وصّله من تاب الإعدادات (أو استخدم mock://echo للتجربة).' : st === 'offline' ? 'الـAgent ده مقفول. شغّله من الإعدادات.' : st === 'paused' ? 'الـAgent ده متوقف مؤقتًا.' : null;
+  const blocked = ai.kill ? 'الإيقاف الطارئ شغّال' : st === 'not_configured' ? 'الـAgent ده مش متوصّل بـworkflow لسه. وصّله من تاب الإعدادات (أو استخدم mock://echo أو mock://sales أو mock://procurement للتجربة).' : st === 'offline' ? 'الـAgent ده مقفول. شغّله من الإعدادات.' : st === 'paused' ? 'الـAgent ده متوقف مؤقتًا.' : null;
   const send = async () => {
     if (!msg.trim() || busy) return; setBusy(true);
     const ok = await run(() => api.aiSend(agent.id, msg.trim())); if (ok) setMsg(''); setBusy(false);
@@ -155,6 +156,54 @@ function Chat({ agent, st, ai, run, t, onJob }) {
   );
 }
 
+// What each agent actually produced (ai_records). Columns per kind; anything unknown falls back to a generic view.
+const KIND = {
+  lead: ['Leads', [['الاسم', 'name'], ['الشركة', 'company'], ['المسمى', 'title'], ['الإيميل', 'email'], ['التليفون', 'phone'], ['LinkedIn', 'linkedin'], ['Apollo credits', 'credits']]],
+  research: ['أبحاث', [['الشركة', 'company'], ['اللي اتعرف', 'finding']]],
+  email_draft: ['إيميلات مكتوبة', [['لـ', 'to'], ['العنوان', 'subject'], ['النص', 'body'], ['كلمات', 'words']]],
+  qc_review: ['مراجعة الجودة', [['النتيجة', 'result'], ['الملاحظات', 'checks']]],
+  campaign_enrollment: ['دخلوا حملة', [['الحملة', 'campaign'], ['الإيميل', 'email']]],
+  email_sent: ['إيميلات اتبعتت فعلًا', [['لـ', 'to'], ['العنوان', 'subject'], ['الحملة', 'campaign'], ['وقت الإرسال', 'sent_at']]],
+  reply: ['ردود', [['من', 'from'], ['مهتم؟', 'interested'], ['الرد', 'text']]],
+  bounce: ['ارتدت', [['الإيميل', 'email'], ['السبب', 'reason']]],
+  unsubscribe: ['ألغوا الاشتراك', [['الإيميل', 'email']]],
+  supplier: ['موردين', [['الاسم', 'name'], ['النوع', 'type'], ['المدينة', 'city'], ['أقل كمية', 'moq'], ['الدفع', 'payment_terms'], ['التليفون', 'phone'], ['الموقع', 'website']]],
+  quote: ['عروض أسعار', [['المورد', 'supplier'], ['المنتج', 'product'], ['العبوة', 'pack'], ['السعر', 'price_aed'], ['سعر الوحدة', 'unit_price_aed'], ['الوحدة', 'unit']]],
+  comparison: ['مقارنات', [['المنتج', 'product'], ['الأفضل', 'best'], ['توفير/وحدة', 'saving_per_unit_aed'], ['ملاحظة', 'note']]],
+  rfq: ['طلبات عروض أسعار', [['المورد', 'supplier'], ['المنتجات', 'items']]],
+  po_draft: ['مسودات أوامر شراء', [['المورد', 'supplier'], ['الإجمالي', 'total_aed'], ['البنود', 'items']]],
+};
+const cell = (v) => v == null || v === '' ? '—' : Array.isArray(v) ? v.join(' · ') : typeof v === 'object' ? JSON.stringify(v) : typeof v === 'boolean' ? (v ? '✓' : '✗') : String(v);
+const link = (v) => typeof v === 'string' && /^https?:\/\//.test(v) ? <a href={v} target="_blank" rel="noopener noreferrer">↗</a> : <span dir="auto">{cell(v)}</span>;
+
+function Outputs({ records, t, onJob }) {
+  if (!records.length) return <p className="muted small">{t('لسه مفيش نتايج من الـAgent ده. أي حاجة الـworkflow بيطلّعها (leads، إيميلات، موردين…) هتظهر هنا.')}</p>;
+  const kinds = [...new Set(records.map((r) => r.kind))].sort((a, b) => (KIND[a] ? 0 : 1) - (KIND[b] ? 0 : 1));
+  return (
+    <div>
+      <div className="aiw-kpis">{kinds.map((k) => <Kpi key={k} label={t(KIND[k]?.[0] || k)} value={records.filter((r) => r.kind === k).length} />)}</div>
+      {kinds.map((k) => {
+        const rows = records.filter((r) => r.kind === k);
+        const cols = KIND[k]?.[1] || [['التفاصيل', null]];
+        return (
+          <div key={k} style={{ marginTop: 14 }}>
+            <h4>{t(KIND[k]?.[0] || k)} <span className="muted small">({rows.length})</span></h4>
+            <div className="tw"><table><thead><tr><th>{t('العنوان')}</th><th>{t('الحالة')}</th>{cols.map(([l]) => <th key={l}>{t(l)}</th>)}<th>{t('التكلفة')}</th><th>{t('امتى')}</th></tr></thead>
+              <tbody>{rows.map((r) => (
+                <tr key={r.id} className="click" onClick={() => onJob(r.job_id)}>
+                  <td dir="auto">{r.title || '—'}{r.test_mode && <Badge kind="warn">{t('تجربة')}</Badge>}</td>
+                  <td className="small">{r.status || '—'}</td>
+                  {cols.map(([l, f]) => <td key={l} className="small">{f ? link(r.data?.[f]) : <code dir="ltr">{JSON.stringify(r.data).slice(0, 160)}</code>}</td>)}
+                  <td className="small">{money(r.cost_usd)}</td>
+                  <td className="small">{dateTime(r.created_at)}</td>
+                </tr>))}</tbody></table></div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function Tasks({ jobs, t, onJob }) {
   if (!jobs.length) return <p className="muted small">{t('مفيش مهام لسه.')}</p>;
   return (
@@ -183,7 +232,7 @@ function Overview({ agent, ai, t }) {
   return (
     <div>
       <div className="aiw-kpis">{rows.map(([l, v]) => <Kpi key={l} label={t(l)} value={v} />)}</div>
-      <p className="muted small">{t('مؤشرات القسم الخاصة (Leads، إيميلات، موردين) بتيجي في المراحل ٣–٥ لما الـworkflows تتوصّل.')}</p>
+      <p className="muted small">{t('اللي الـAgent طلّعه فعلًا (Leads، إيميلات، موردين…) في تاب النتايج.')}</p>
     </div>
   );
 }
@@ -266,6 +315,12 @@ function JobModal({ job, ai, run, t, onClose }) {
       {job.output_summary && <><h4>{t('النتيجة')}</h4><div className="aiw-pre" dir="auto">{job.output_summary}</div></>}
       {job.error && <><h4 className="bad-t">{t('الخطأ')}</h4><div className="aiw-pre" dir="ltr">{job.error.code}: {job.error.message}</div></>}
       {job.sources?.length > 0 && <><h4>{t('المصادر')}</h4><ul>{job.sources.map((s, i) => <li key={i}><a href={s.url} target="_blank" rel="noopener noreferrer" dir="ltr">{s.title || s.url}</a>{s.published_at && <span className="muted small"> · {s.published_at}</span>}</li>)}</ul></>}
+      {(() => { const rs = (ai.records || []).filter((r) => r.job_id === job.id); return rs.length > 0 && <><h4>{t('النتايج')} ({rs.length})</h4><ul>{rs.map((r) => <li key={r.id}><code>{r.kind}</code> <span dir="auto">{r.title || r.external_key || ''}</span>{r.status && <span className="muted small"> · {r.status}</span>}</li>)}</ul></>; })()}
+      {(() => { const kids = ai.jobs.filter((j) => j.parent_job_id === job.id); const parent = ai.jobs.find((j) => j.id === job.parent_job_id);
+        return (kids.length > 0 || parent) && <><h4>{t('المهام المرتبطة')}</h4><ul>
+          {parent && <li>{t('جاية من')}: <b>{name(parent.agent_id)}</b> · <span dir="auto">{parent.title}</span></li>}
+          {kids.map((k) => <li key={k.id}>→ <b>{name(k.agent_id)}</b> · <span dir="auto">{k.title}</span> <Badge kind={JST[k.status][1]}>{t(JST[k.status][0])}</Badge></li>)}
+        </ul></>; })()}
       {job.artifacts?.length > 0 && <><h4>{t('الملفات')}</h4><ul>{job.artifacts.map((a, i) => <li key={i}>{a.url ? <a href={a.url} target="_blank" rel="noopener noreferrer">{a.name}</a> : a.name}</li>)}</ul></>}
       <h4>{t('الخط الزمني')}{trace.length > 1 ? ` · ${trace.length} ${t('مهام في نفس الـtrace')}` : ''}</h4>
       <ol className="aiw-tl">

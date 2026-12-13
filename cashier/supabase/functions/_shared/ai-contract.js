@@ -59,6 +59,38 @@ export function validateEvent(e) {
     else if (a.content == null) errs.push('approval.content required (the exact content to approve)');
   }
   if (e.type === 'job.failed' && !(e.error && typeof e.error.code === 'string')) errs.push('error.code required on job.failed');
+  if (e.records != null) errs.push(...validateRecords(e.records));
+  return errs;
+}
+
+// Output records (v1.1, additive): what the agent actually produced. See AI_OS_CONTRACT.md "Records".
+export const RECORD_KINDS = [
+  'lead', 'research', 'email_draft', 'qc_review', 'campaign_enrollment', 'email_sent', 'reply', 'bounce', 'unsubscribe',
+  'supplier', 'quote', 'comparison', 'rfq', 'po_draft', 'price_history', 'document', 'plan', 'content', 'note',
+];
+export function validateRecords(records) {
+  if (!Array.isArray(records)) return ['records: array'];
+  if (records.length > 200) return ['records: at most 200 per event'];
+  const errs = [];
+  records.forEach((r, i) => {
+    if (!r || typeof r !== 'object') { errs.push(`records[${i}]: object`); return; }
+    if (typeof r.kind !== 'string' || !/^[a-z][a-z_]{1,39}$/.test(r.kind)) errs.push(`records[${i}].kind: lowercase word (e.g. ${RECORD_KINDS.slice(0, 4).join(', ')})`);
+    if (r.key != null && (typeof r.key !== 'string' || r.key.length > 300)) errs.push(`records[${i}].key: string up to 300 chars`);
+    if (r.data != null && (typeof r.data !== 'object' || Array.isArray(r.data))) errs.push(`records[${i}].data: object`);
+    if (r.cost_usd != null && !(typeof r.cost_usd === 'number' && r.cost_usd >= 0)) errs.push(`records[${i}].cost_usd: number >= 0`);
+    if (r.sources != null && !(Array.isArray(r.sources) && r.sources.every((s) => s && typeof s.url === 'string' && /^https?:\/\//.test(s.url)))) errs.push(`records[${i}].sources: [{url}] with http(s) urls`);
+  });
+  return errs;
+}
+
+// Sub-task request from an orchestrating workflow (AI Manager).
+export function validateSubtask(b) {
+  const errs = [];
+  if (!b || typeof b !== 'object') return ['body must be a JSON object'];
+  if (b.contract !== CONTRACT_VERSION) errs.push(`contract must be "${CONTRACT_VERSION}"`);
+  if (typeof b.agent_id !== 'string' || !/^[a-z_]{2,40}$/.test(b.agent_id)) errs.push('agent_id: agent id from the registry (e.g. lead_generation)');
+  if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 8000) errs.push('message: non-empty string up to 8000 chars');
+  if (b.idempotency_key != null && (typeof b.idempotency_key !== 'string' || b.idempotency_key.length < 8 || b.idempotency_key.length > 120)) errs.push('idempotency_key: string 8-120 chars');
   return errs;
 }
 
