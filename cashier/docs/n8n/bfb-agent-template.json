@@ -1,0 +1,507 @@
+{
+  "name": "BFB agent template (contract bfb.ai.v1)",
+  "nodes": [
+    {
+      "id": "9e3595e4-045d-495a-914c-82026bc42d4d",
+      "name": "CRM dispatch (Webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bfb-v1-agent",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "webhookId": "675dc913-24b1-4575-9b14-81a1f719f6ac"
+    },
+    {
+      "id": "de5b5da9-3928-4da6-b6ab-da8f022427ea",
+      "name": "Prepare check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Rebuild the exact signed string: \"<timestamp>.<raw body>\"\nconst item = $input.first();\nlet raw;\ntry { raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8'); }\ncatch (e) { raw = JSON.stringify(item.json.body); }   // fallback if raw body is not available\nconst h = item.json.headers || {};\nreturn [{ json: { raw, ts: h['x-bfb-timestamp'] || '', given: h['x-bfb-signature'] || '', signing_string: `${h['x-bfb-timestamp'] || ''}.${raw}`, body: item.json.body } }];"
+      }
+    },
+    {
+      "id": "b314d4c8-4188-4564-ac31-6bcd0655f98e",
+      "name": "HMAC of request",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.signing_string }}",
+        "dataPropertyName": "expected",
+        "secret": "={{ $vars.AI_SHARED_SECRET }}",
+        "encoding": "hex"
+      }
+    },
+    {
+      "id": "2c7c76d8-b31d-498f-bea6-8af46390a188",
+      "name": "Verify signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Reject anything not signed by the CRM, or older than 5 minutes.\nconst x = $input.first().json;\nconst fresh = Math.abs(Date.now() / 1000 - Number(x.ts)) <= 300;\nconst valid = fresh && typeof x.given === 'string' && x.given.length === 64 && x.given === x.expected\n  && x.body && x.body.contract === 'bfb.ai.v1' && x.body.type === 'job.dispatch';\nreturn [{ json: { valid, job: x.body } }];"
+      }
+    },
+    {
+      "id": "b3fc96cf-f8bc-4fe1-a715-d60cdec6f065",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b5855c7d-fcd0-4c53-a61d-e0b5a1abff18",
+      "name": "Reply 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        480
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: 'bad signature' }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "2f93d813-bfd2-490b-96c1-2736ccfd7b8e",
+      "name": "Reply 200 (accepted)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: true, job_id: $json.job.job_id }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "3afda410-a173-4783-8952-c5626bea9da3",
+      "name": "Started: build",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Builds a bfb.ai.v1 event for the CRM and the string to sign.\nconst job = $('Verify signature').first().json.job;\nconst event = {\n  contract: 'bfb.ai.v1',\n  event_id: `n8n:${job.job_id}:job.started:${Date.now()}`,\n  type: 'job.started',\n  message: 'Workflow started',\n};\nconst raw = JSON.stringify(event);\nconst ts = String(Math.floor(Date.now() / 1000));\nreturn [{ json: { url: job.callback_url, raw, ts, signing_string: `${ts}.${raw}` } }];"
+      }
+    },
+    {
+      "id": "0af0d2b8-c5d6-4ef4-b65c-35c30b670a4d",
+      "name": "Started: sign",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        200
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.signing_string }}",
+        "dataPropertyName": "signature",
+        "secret": "={{ $vars.AI_SHARED_SECRET }}",
+        "encoding": "hex"
+      }
+    },
+    {
+      "id": "b6fa8afb-1801-4640-97e0-ee62f42cd43f",
+      "name": "Started: send",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-bfb-timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "x-bfb-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "c660050a-f506-4386-9c6a-0fb3b79e54ac",
+      "name": "AGENT WORK: OpenRouter (replace with the agent's real steps)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Verify signature').first().json.job.agent.model || 'anthropic/claude-haiku-5.5', usage: { include: true }, max_tokens: 800, messages: [ { role: 'system', content: ($('Verify signature').first().json.job.agent.instructions || 'You are a BFB agent. Never invent data.') + ($('Verify signature').first().json.job.test_mode ? '\\nTEST MODE: do not contact anyone.' : '') }, { role: 'user', content: $('Verify signature').first().json.job.input.message } ] }) }}",
+        "options": {}
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Credential: Header Auth, name 'Authorization', value 'Bearer <your OpenRouter key>'. GPT / Meta replace this node with the agent's real steps (Apollo, research, ...). Before any external action (email, supplier message): send approval.requested, then POST approval_consume_url and act only if execute_for_real is true."
+    },
+    {
+      "id": "d0fd8d2c-18a9-447a-ab9b-94428901c485",
+      "name": "Completed: build",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        120
+      ],
+      "parameters": {
+        "jsCode": "// Builds a bfb.ai.v1 event for the CRM and the string to sign.\nconst job = $('Verify signature').first().json.job;\nconst event = {\n  contract: 'bfb.ai.v1',\n  event_id: `n8n:${job.job_id}:job.completed:${Date.now()}`,\n  type: 'job.completed',\n  summary: $('AGENT WORK: OpenRouter (replace with the agent\\'s real steps)').first().json.choices[0].message.content,\n  usage: {\n    model: $('AGENT WORK: OpenRouter (replace with the agent\\'s real steps)').first().json.model,\n    input_tokens: $('AGENT WORK: OpenRouter (replace with the agent\\'s real steps)').first().json.usage?.prompt_tokens ?? null,\n    output_tokens: $('AGENT WORK: OpenRouter (replace with the agent\\'s real steps)').first().json.usage?.completion_tokens ?? null,\n    cost_usd: $('AGENT WORK: OpenRouter (replace with the agent\\'s real steps)').first().json.usage?.cost ?? null,\n  },\n};\nconst raw = JSON.stringify(event);\nconst ts = String(Math.floor(Date.now() / 1000));\nreturn [{ json: { url: job.callback_url, raw, ts, signing_string: `${ts}.${raw}` } }];"
+      }
+    },
+    {
+      "id": "37573f28-2c7e-439b-ae9a-06acc120911e",
+      "name": "Completed: sign",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        2420,
+        120
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.signing_string }}",
+        "dataPropertyName": "signature",
+        "secret": "={{ $vars.AI_SHARED_SECRET }}",
+        "encoding": "hex"
+      }
+    },
+    {
+      "id": "6d7b594e-a7cd-4625-a770-97fc99f53652",
+      "name": "Completed: send",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-bfb-timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "x-bfb-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "0c58ce69-6fe2-4044-b94c-0d7c7ec17813",
+      "name": "Failed: build",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        360
+      ],
+      "parameters": {
+        "jsCode": "// Builds a bfb.ai.v1 event for the CRM and the string to sign.\nconst job = $('Verify signature').first().json.job;\nconst event = {\n  contract: 'bfb.ai.v1',\n  event_id: `n8n:${job.job_id}:job.failed:${Date.now()}`,\n  type: 'job.failed',\n  message: 'Agent step failed',\n  error: { code: 'agent_step_failed', message: String($input.first().json.error?.message || $input.first().json.message || 'unknown').slice(0, 300) },\n};\nconst raw = JSON.stringify(event);\nconst ts = String(Math.floor(Date.now() / 1000));\nreturn [{ json: { url: job.callback_url, raw, ts, signing_string: `${ts}.${raw}` } }];"
+      }
+    },
+    {
+      "id": "9fcfcb4e-39ad-45be-85f8-2a3ea079387f",
+      "name": "Failed: sign",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        2420,
+        360
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.signing_string }}",
+        "dataPropertyName": "signature",
+        "secret": "={{ $vars.AI_SHARED_SECRET }}",
+        "encoding": "hex"
+      }
+    },
+    {
+      "id": "d27f2a3e-88c0-407a-8b87-75db3bed69c3",
+      "name": "Failed: send",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        360
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-bfb-timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "x-bfb-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "CRM dispatch (Webhook)": {
+      "main": [
+        [
+          {
+            "node": "Prepare check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare check": {
+      "main": [
+        [
+          {
+            "node": "HMAC of request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HMAC of request": {
+      "main": [
+        [
+          {
+            "node": "Verify signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify signature": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Started: build": {
+      "main": [
+        [
+          {
+            "node": "Started: sign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Started: sign": {
+      "main": [
+        [
+          {
+            "node": "Started: send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Started: send": {
+      "main": [
+        [
+          {
+            "node": "AGENT WORK: OpenRouter (replace with the agent's real steps)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Completed: build": {
+      "main": [
+        [
+          {
+            "node": "Completed: sign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Completed: sign": {
+      "main": [
+        [
+          {
+            "node": "Completed: send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed: build": {
+      "main": [
+        [
+          {
+            "node": "Failed: sign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed: sign": {
+      "main": [
+        [
+          {
+            "node": "Failed: send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply 200 (accepted)": {
+      "main": [
+        [
+          {
+            "node": "Started: build",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Reply 200 (accepted)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AGENT WORK: OpenRouter (replace with the agent's real steps)": {
+      "main": [
+        [
+          {
+            "node": "Completed: build",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failed: build",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
