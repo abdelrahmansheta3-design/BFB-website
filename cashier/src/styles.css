@@ -199,3 +199,28 @@ tr.hl td{background:var(--cream)}
 .nav .only-m{display:none}
 @media(max-width:860px){.nav .only-m{display:flex}}
 .otp{font-size:34px!important;font-weight:800;letter-spacing:10px;text-align:center}
+
+/* ===== AI Workspace ===== */
+.aiw-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.aiw-kpi{padding:12px 14px}.aiw-kpi small{display:block;color:var(--muted);font-size:12px}.aiw-kpi b{font-size:20px}
+.aiw-kpi.warn b{color:var(--warn)}
+.aiw-grid{display:grid;grid-template-columns:340px 1fr;gap:14px;align-items:start}
+.aiw-list{padding:10px;max-height:calc(100vh - 220px);overflow:auto}
+.aiw-dept{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:12px 8px 4px;font-weight:600}
+.aiw-agent{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;background:none;border-radius:12px;cursor:pointer;text-align:start}
+.aiw-agent:hover{background:var(--cream)}.aiw-agent.on{background:var(--brand-soft)}
+.aiw-av{flex:0 0 32px;height:32px;border-radius:50%;background:var(--cream);border:1px solid var(--line);display:grid;place-items:center;font-weight:700;color:var(--brand-dark)}
+.aiw-av.lg{flex-basis:42px;width:42px;height:42px;font-size:18px}
+.aiw-who{flex:1;min-width:0;display:flex;flex-direction:column}.aiw-who small{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aiw-chat{max-height:52vh;min-height:200px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:4px}
+.aiw-msg{display:flex;flex-direction:column;gap:3px;max-width:80%}
+.aiw-msg.user{align-self:flex-end;align-items:flex-end}
+.aiw-bubble{padding:10px 14px;border-radius:14px;background:var(--cream);border:1px solid var(--line);white-space:pre-wrap}
+.aiw-msg.user .aiw-bubble{background:var(--brand-soft);border-color:#F6C9A6}
+.aiw-msg.system .aiw-bubble{background:#FCE3E0;border-color:#F3C1BB}
+.aiw-pre{white-space:pre-wrap;background:var(--cream);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;margin:6px 0;max-height:280px;overflow:auto;font-family:inherit}
+.aiw-approval{border-top:1px solid var(--line);padding:10px 0}
+.aiw-tl{padding-inline-start:18px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.aiw tr.click{cursor:pointer}.aiw tr.click:hover td{background:var(--cream)}
+.aiw-pick{display:none}
+@media (max-width:900px){.aiw-grid{grid-template-columns:1fr}.aiw-list{display:none}.aiw-pick{display:block}.aiw-msg{max-width:95%}}

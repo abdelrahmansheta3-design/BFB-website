@@ -5,6 +5,7 @@ import { iso, addDays, enrich, stockState, ROLE } from './lib/util.js';
 import Login from './pages/Login.jsx';
 import Today from './pages/Today.jsx';
 import Availability from './pages/Availability.jsx';
+import AIWorkspace from './pages/AIWorkspace.jsx';
 import Orders from './pages/Orders.jsx';
 import QuickOrder from './pages/QuickOrder.jsx';
 import Leads from './pages/Leads.jsx';
@@ -32,6 +33,7 @@ const PAGES = [
   { id: 'today', ic: '📅', label: 'النهاردة', C: Today },
   { id: 'availability', ic: '✅', label: 'نقدر ناخد؟', C: Availability, admin: true },
   { id: 'leads', ic: '📬', label: 'الفرص', C: Leads, admin: true },
+  { id: 'ai', ic: '✦', label: 'مساحة AI', C: AIWorkspace, admin: true },
   { id: 'quick-order', ic: '⚡', label: 'طلب سريع', C: QuickOrder, admin: true },
   { id: 'orders', ic: '🧾', label: 'الأوردرات', C: Orders, fin: true },
   { id: 'customers', ic: '👤', label: 'العملاء', C: Customers, fin: true },

@@ -113,5 +113,34 @@ export const remote = {
   async setUserSecurity(userId, max, ip) { ok(await supabase.rpc('set_user_security', { p_user: userId, p_max: Number(max), p_ip: ip || '' })); },
   async cancelInvite(email) { ok(await supabase.from('staff_invites').delete().eq('email', email)); },
   async updateProfile(id, patch) { ok(await supabase.from('profiles').update(patch).eq('id', id)); },
+  // ===== AI OS (contract bfb.ai.v1) — owner/manager only; RLS + RPC checks on the server =====
+  async loadAI() {
+    const sel = (t) => supabase.from(t).select('*');
+    const [agents, jobs, events, approvals, messages, settings] = await Promise.all([
+      sel('ai_agents').order('sort').then(ok),
+      sel('ai_jobs').order('created_at', { ascending: false }).limit(300).then(ok),
+      sel('ai_job_events').order('id', { ascending: false }).limit(1500).then(ok),
+      sel('ai_approvals').order('created_at', { ascending: false }).limit(200).then(ok),
+      sel('ai_messages').order('created_at', { ascending: false }).limit(800).then(ok),
+      sel('settings').then(ok),
+    ]);
+    const d = settings[0]?.data || {};
+    return { agents, jobs, events: events.reverse(), approvals, messages: messages.reverse(), kill: d.ai_kill_switch === true, testMode: d.ai_test_mode !== false };
+  },
+  async aiSend(agentId, message) {
+    const { data, error } = await supabase.functions.invoke('ai-gateway/jobs', { body: { agent_id: agentId, message, idempotency_key: crypto.randomUUID() } });
+    if (error) { let m = error.message; try { m = (await error.context.json()).error?.message || m; } catch { /* */ } throw new Error(m); }
+    return data;
+  },
+  async aiRetry(jobId) {
+    const r = ok(await supabase.rpc('ai_retry_job', { p_id: jobId }));
+    const { error } = await supabase.functions.invoke(`ai-gateway/jobs/${r.job_id}/dispatch`, { body: {} });
+    if (error) throw new Error(error.message);
+    return r;
+  },
+  async aiCancel(jobId) { return ok(await supabase.rpc('ai_cancel_job', { p_id: jobId })); },
+  async aiSetAgent(id, patch) { ok(await supabase.rpc('ai_set_agent', { p_id: id, p_patch: patch })); },
+  async aiDecide(id, decision, note) { ok(await supabase.rpc('ai_decide_approval', { p_id: id, p_decision: decision, p_note: note || null })); },
+  async aiKill(on) { ok(await supabase.rpc('ai_set_kill_switch', { p_on: on })); },
   async log(action, details) { await supabase.rpc('log_event', { p_action: action, p_details: details || null }); },
 };

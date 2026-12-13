@@ -1,5 +1,6 @@
 // وضع التجربة: كل البيانات على المتصفح (localStorage). بيتستخدم لو Supabase مش متظبط.
 import { seedData } from './seed.js';
+import { AI_AGENT_SEED } from './ai-seed.js';
 import { uid, iso, matCostPerUnit, groupOf, DEFAULT_GROUPS } from './util.js';
 import { ls, markLogin, clearLogin, loginExpired } from './store.js';
 import { initDevice, deviceHash, deviceLabel, deviceMessage } from './device.js';
@@ -11,7 +12,8 @@ let otp = null;
 const load = () => { if (!db) { try { db = JSON.parse(ls.get(KEY)); } catch { /* */ } } if (!db) { db = seedData(); save(); } migrate(db); return db; };
 const OLD_ITEM = { 'خامات أكل': 'أكل', 'مشروبات': 'مياه', 'تغليف وكراتين': 'كراتين', 'صيانة مركبات': 'صيانة عربية', 'تأمين وترخيص مركبات': 'تأمين وترخيص', 'توصيل ونقل': 'توصيل ونقل', 'تسويق وإعلانات': 'سوشيال ميديا' };
 function migrate(d) {
-  ['suppliers', 'vehicles', 'expenses', 'expense_payments', 'month_locks', 'inventory_counts', 'day_closings', 'staff_invites', 'customers', 'supplier_items', 'user_devices', 'leads', 'lead_contacts', 'lead_stage_history', 'webhook_queue'].forEach((k) => { d[k] ||= []; });
+  ['suppliers', 'vehicles', 'expenses', 'expense_payments', 'month_locks', 'inventory_counts', 'day_closings', 'staff_invites', 'customers', 'supplier_items', 'user_devices', 'leads', 'lead_contacts', 'lead_stage_history', 'webhook_queue', 'ai_jobs', 'ai_job_events', 'ai_approvals', 'ai_messages'].forEach((k) => { d[k] ||= []; });
+  if (!d.ai_agents) d.ai_agents = AI_AGENT_SEED.map((a) => ({ ...a, model: null, workflow_url: null, enabled: false, paused: false, instructions: '', daily_budget_usd: 1, monthly_budget_usd: 20, max_tasks_per_day: 20, max_retries: 2, external_comm: false }));
   d.leads.forEach((l) => { l.outreach_status ||= 'new'; });
   if (!d.customers.length || d.orders.some((o) => !o.customer_id)) d.orders.forEach((o) => {
     if (o.customer_id) return; const key = (c) => `${c.name}|${c.company || ''}|${c.phone || ''}`;
@@ -241,6 +243,40 @@ export const local = {
   async setUserSecurity(userId, max, ip) { need(isAdmin()); const d = load(); const p = d.profiles.find((x) => x.id === userId); if (p.role === 'owner') need(me()?.role === 'owner'); if (!(max >= 1 && max <= 20)) throw new Error('عدد الأجهزة من ١ لـ ٢٠'); p.max_devices = Number(max); p.allowed_ip = String(ip || '').replace(/\s/g, ''); log('security_changed', { user: p.full_name, max: p.max_devices, ip: p.allowed_ip }); save(); },
   async cancelInvite(email) { need(isAdmin()); const d = load(); d.staff_invites = d.staff_invites.filter((x) => x.email !== email); save(); },
   async updateProfile(id, patch) { need(isAdmin()); const p = load().profiles.find((x) => x.id === id); if (p.role === 'owner' || patch.role === 'owner') need(me()?.role === 'owner'); Object.assign(p, patch); save(); },
+  // ===== AI OS — demo mode: same rules as the SQL functions, only the mock workflow can run =====
+  async loadAI() {
+    need(isAdmin()); const d = load(); const sd = d.settings.data;
+    return { agents: [...d.ai_agents].sort((a, b) => a.sort - b.sort), jobs: [...d.ai_jobs].reverse(), events: d.ai_job_events, approvals: [...d.ai_approvals].reverse(), messages: d.ai_messages, kill: sd.ai_kill_switch === true, testMode: sd.ai_test_mode !== false };
+  },
+  async aiSend(agentId, message) {
+    need(isAdmin()); const d = load(); const a = d.ai_agents.find((x) => x.id === agentId); const now = new Date().toISOString();
+    if (!String(message || '').trim()) throw new Error('message is empty');
+    if (d.settings.data.ai_kill_switch) throw new Error('AI emergency stop is on');
+    if (!a.workflow_url) throw new Error(`agent ${a.name} is not configured (no workflow connected)`);
+    if (!a.enabled) throw new Error(`agent ${a.name} is disabled`); if (a.paused) throw new Error(`agent ${a.name} is paused`);
+    if (a.workflow_url !== 'mock://echo') throw new Error('demo mode can only run the mock workflow (mock://echo)');
+    const j = { id: uid(), trace_id: uid(), parent_job_id: null, agent_id: a.id, title: message.trim().slice(0, 140), input: { message: message.trim() }, status: 'queued', progress: null, retry_count: 0, test_mode: true, artifacts: [], sources: [], created_at: now, cost_actual_usd: null, cost_estimated_usd: null };
+    d.ai_jobs.push(j); d.ai_messages.push({ id: uid(), agent_id: a.id, role: 'user', body: message.trim(), job_id: j.id, created_at: now });
+    const ev = (type, status, msg, source = 'mock') => { j.status = status; d.ai_job_events.push({ id: d.ai_job_events.length + 1, event_id: uid(), job_id: j.id, trace_id: j.trace_id, agent_id: a.id, type, status, message: msg, data: {}, source, created_at: new Date().toISOString() }); };
+    ev('job.created', 'queued', 'Task created in CRM', 'crm'); save();
+    setTimeout(() => { ev('job.started', 'running', 'MOCK workflow started (no external call, no cost)'); j.started_at = new Date().toISOString(); j.progress = 50; save(); }, 800);
+    setTimeout(() => {
+      const sum = `TEST MODE — mock reply. No real agent is connected yet. Your request was: "${message.trim().slice(0, 300)}"`;
+      ev('job.completed', 'succeeded', null); j.output_summary = sum; j.progress = 100; j.finished_at = new Date().toISOString(); j.model = 'mock'; j.cost_actual_usd = 0;
+      d.ai_messages.push({ id: uid(), agent_id: a.id, role: 'agent', body: sum, job_id: j.id, created_at: j.finished_at }); save();
+    }, 2200);
+    return { job_id: j.id, trace_id: j.trace_id };
+  },
+  async aiRetry() { throw new Error('demo mode: retry needs the real gateway'); },
+  async aiCancel(id) { need(isAdmin()); const d = load(); const j = d.ai_jobs.find((x) => x.id === id); if (['succeeded', 'failed', 'cancelled'].includes(j.status)) throw new Error('job already ' + j.status); j.status = j.status === 'queued' ? 'cancelled' : 'cancel_requested'; save(); return j.status; },
+  async aiSetAgent(id, patch) {
+    need(isAdmin()); const a = load().ai_agents.find((x) => x.id === id);
+    if ('workflow_url' in patch && patch.workflow_url && !/^(https:\/\/|mock:\/\/echo$)/.test(patch.workflow_url)) throw new Error('workflow_url must be https:// or mock://echo');
+    if ('external_comm' in patch) need(me()?.role === 'owner');
+    Object.assign(a, patch, { workflow_url: 'workflow_url' in patch ? (patch.workflow_url || null) : a.workflow_url }); log('ai_agent_config', { agent: id }); save();
+  },
+  async aiDecide(id, decision, note) { need(isAdmin()); const ap = load().ai_approvals.find((x) => x.id === id); if (ap.status !== 'pending') throw new Error('approval already ' + ap.status); if (decision !== 'approved' && !note) throw new Error('write a reason'); Object.assign(ap, { status: decision, decision_note: note, decided_at: new Date().toISOString() }); save(); },
+  async aiKill(on) { need(isAdmin()); if (!on) need(me()?.role === 'owner'); load().settings.data.ai_kill_switch = on; log(on ? 'ai_emergency_stop_on' : 'ai_emergency_stop_off'); save(); },
   async log(action, details) { log(action, details); save(); },
   reset() { ls.del(KEY); db = null; },
 };
