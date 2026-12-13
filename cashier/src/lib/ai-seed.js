@@ -2,7 +2,7 @@
 export const AI_AGENT_SEED = [
 {
 "id": "manager",
-"name": "Nour",
+"name": "Hania",
 "department": "management",
 "title": "AI General Manager",
 "description": "Understands requests, assigns them to specialist agents, summarises results from real records.",

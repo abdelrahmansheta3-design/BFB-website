@@ -1627,7 +1627,7 @@ grant execute on function public.ai_create_job(text, text, uuid, text), public.a
 
 -- ---------- seed: the 16 approved roles, all Not Configured until a workflow is connected ----------
 insert into public.ai_agents (id, name, department, title, description, worker, approval_actions, sort) values
-  ('manager',              'Nour',   'management',  'AI General Manager',          'Understands requests, assigns them to specialist agents, summarises results from real records.', 'manager', '{}', 10),
+  ('manager',              'Hania',  'management',  'AI General Manager',          'Understands requests, assigns them to specialist agents, summarises results from real records.', 'manager', '{}', 10),
   ('lead_generation',      'Karim',  'sales',       'Lead Generation Agent',       'Finds decision-makers at Dubai real-estate developers (Apollo). Never invents contact data.', 'sales_research', '{paid_bulk_enrichment}', 20),
   ('developer_research',   'Salma',  'sales',       'Developer Research Agent',    'Researches launches, broker briefings and announcements, with source URLs and dates.', 'sales_research', '{}', 21),
   ('email_copywriter',     'Layla',  'sales',       'Email Copywriter Agent',      'Writes personalised cold emails under 90 words in the approved BFB tone.', 'email_writer', '{}', 22),
