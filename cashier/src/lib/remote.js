@@ -28,7 +28,7 @@ export const remote = {
     if (loginExpired()) { await this.signOut(); return null; }   // الجلسة بتتجدد مع الاستخدام (راجع SESSION_HOURS)
     const dv = await checkDevice().catch(() => null);            // الجهاز لازم يكون معتمد والـIP مسموح
     if (!dv || dv.status !== 'approved') { await supabase.auth.signOut(); clearLogin(); return null; }
-    markLogin(); supabase.rpc('touch_login').catch(() => {});     // استخدام فعلي = تمديد الجلسة من غير ما يطلب كود تاني
+    markLogin(); supabase.rpc('touch_login').then(() => {}, () => {});     // استخدام فعلي = تمديد الجلسة من غير ما يطلب كود تاني
     return p;
   },
   // ١) بنسأل السيرفر: الإيميل مدعو؟ لو لأ ما نبعتش كود (عشان حصة الإرسال). والرسالة واحدة في الحالتين.
@@ -76,8 +76,8 @@ export const remote = {
       staff_invites: sel('staff_invites').order('created_at', { ascending: false }).then(ok), profiles: sel('profiles').order('created_at').then(ok),
       activity_log: sel('activity_log').order('created_at', { ascending: false }).limit(300).then(ok),
       leads: sel('leads').order('created_at', { ascending: false }).limit(500).then(ok),
-      lead_contacts: sel('lead_contacts').then(ok),
-      lead_stage_history: sel('lead_stage_history').order('created_at', { ascending: false }).limit(1000).then(ok),
+      lead_contacts: sel('lead_contacts').then((r) => (r.error ? [] : r.data || [])),   // جداول اختيارية: لو مش موجودة ما توقفش التحميل
+      lead_stage_history: sel('lead_stage_history').order('created_at', { ascending: false }).limit(1000).then((r) => (r.error ? [] : r.data || [])),
     });
     const keys = Object.keys(jobs); const vals = await Promise.all(Object.values(jobs));
     const out = Object.fromEntries(keys.map((k, i) => [k, vals[i]]));
