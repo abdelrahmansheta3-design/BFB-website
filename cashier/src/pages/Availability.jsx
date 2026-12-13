@@ -27,6 +27,11 @@ export default function Availability() {
   const fits = qty > 0 && qty <= free;
   const short = date < addDays(today, 2);
   const days = Array.from({ length: 14 }, (_, i) => addDays(today, i + 1));
+  // أقرب يوم يستوعب العدد: بعد ٤٨ ساعة (زي الموقع)، والمطبخ شغال من الاثنين للسبت (الأحد إجازة)
+  const workDay = (d) => new Date(d + 'T12:00:00').getDay() !== 0;
+  const earliestFrom = (start) => { for (let i = 0; i < 90; i++) { const d = addDays(start, i); if (workDay(d) && left(d) >= qty) return d; } return null; };
+  const earliest = qty > 0 ? earliestFrom(addDays(today, 2)) : null;
+  const rush = qty > 0 ? earliestFrom(addDays(today, 1)) : null;   // لو مستعجل: ممكن بكرة؟
   const alternatives = qty > 0 && !fits ? days.filter((d) => d !== date && left(d) >= qty).slice(0, 3) : [];
 
   const saveCap = () => act(async () => {
@@ -56,9 +61,24 @@ export default function Availability() {
 
       {capacity > 0 && <>
         <div className="card" style={{ marginBottom: 14 }}>
+          <h3>أقرب يوم أقدر أسلّم فيه</h3>
+          <label><span className="muted small">العميل عايز كام بوكس؟</span><input type="number" inputMode="numeric" min="1" value={want} onChange={(e) => setWant(e.target.value)} placeholder="مثلًا 100" style={{ fontSize: 22 }} /></label>
+          {qty > 0 && <div style={{ marginTop: 14, padding: 18, borderRadius: 14, textAlign: 'center', background: earliest ? '#e7f6ec' : '#fdecea' }}>
+            {qty > capacity
+              ? <div style={{ fontSize: 22, color: '#b3261e' }}>❌ {num(qty)} بوكس أكتر من طاقة المطبخ في اليوم ({num(capacity)}). قسّمه على أكتر من يوم.</div>
+              : earliest
+                ? <><div className="muted small">أقرب يوم لـ {num(qty)} بوكس</div>
+                    <div style={{ fontSize: 28, marginTop: 6, color: '#1e7a3c' }}>📅 <b>{dayLabel(earliest)}</b></div>
+                    {rush && rush < earliest && <div className="small" style={{ marginTop: 8, color: '#9a6400' }}>لو العميل مستعجل جدًا: {dayLabel(rush)} فيه مكان، بس أقل من ٤٨ ساعة، اتأكد من المطبخ الأول.</div>}
+                    <div style={{ marginTop: 10 }}><button className="btn" onClick={() => setDate(earliest)}>شوف تفاصيل اليوم ده ⬇</button></div></>
+                : <div style={{ fontSize: 22, color: '#b3261e' }}>❌ مفيش يوم فاضي لـ {num(qty)} بوكس في الـ ٣ شهور الجايين.</div>}
+          </div>}
+        </div>
+
+        <div className="card" style={{ marginBottom: 14 }}>
+          <h3>اتأكد من يوم معيّن</h3>
           <div className="form" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
             <label><span className="muted small">اليوم</span><input type="date" value={date} min={today} onChange={(e) => e.target.value && setDate(e.target.value)} /></label>
-            <label><span className="muted small">العميل عايز كام بوكس؟</span><input type="number" inputMode="numeric" min="1" value={want} onChange={(e) => setWant(e.target.value)} placeholder="مثلًا 100" /></label>
           </div>
 
           <div style={{ marginTop: 16, padding: 18, borderRadius: 14, textAlign: 'center', background: qty === 0 ? 'var(--bg, #f6f4f0)' : fits ? '#e7f6ec' : '#fdecea' }}>
