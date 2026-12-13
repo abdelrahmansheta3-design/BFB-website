@@ -271,7 +271,7 @@ export const local = {
   async aiCancel(id) { need(isAdmin()); const d = load(); const j = d.ai_jobs.find((x) => x.id === id); if (['succeeded', 'failed', 'cancelled'].includes(j.status)) throw new Error('job already ' + j.status); j.status = j.status === 'queued' ? 'cancelled' : 'cancel_requested'; save(); return j.status; },
   async aiSetAgent(id, patch) {
     need(isAdmin()); const a = load().ai_agents.find((x) => x.id === id);
-    if ('workflow_url' in patch && patch.workflow_url && !/^(https:\/\/|mock:\/\/echo$)/.test(patch.workflow_url)) throw new Error('workflow_url must be https:// or mock://echo');
+    if ('workflow_url' in patch && patch.workflow_url && !/^(https:\/\/|mock:\/\/echo$|builtin:\/\/hania$)/.test(patch.workflow_url)) throw new Error('workflow_url must be https:// or mock://echo');
     if ('external_comm' in patch) need(me()?.role === 'owner');
     Object.assign(a, patch, { workflow_url: 'workflow_url' in patch ? (patch.workflow_url || null) : a.workflow_url }); log('ai_agent_config', { agent: id }); save();
   },

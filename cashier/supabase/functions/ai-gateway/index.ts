@@ -6,10 +6,12 @@
 //   POST /ai-gateway/approvals/:id/consume      n8n (HMAC signed)         -> one-time permission for an external action
 //   GET  /ai-gateway/health                     anyone                    -> what is configured (no secrets)
 //
-// Secrets (Supabase -> Edge Functions -> Secrets): AI_SHARED_SECRET (same value saved in n8n).
+// Secrets (Supabase -> Edge Functions -> Secrets): AI_SHARED_SECRET (same value saved in n8n),
+// OPENROUTER_API_KEY (for built-in agents such as Hania: workflow_url = builtin://hania).
 // SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { CONTRACT_VERSION, validateEvent, verify, sign } from '../_shared/ai-contract.js';
+import { TOOLS, HANIA_SYSTEM, dubaiToday } from '../_shared/hania-tools.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -55,6 +57,66 @@ function asUser(req: Request) {
   });
 }
 
+// Built-in agent: Hania answers questions from CRM data with read-only tools, through OpenRouter.
+const OR_KEY = Deno.env.get('OPENROUTER_API_KEY') ?? '';
+const TABLES: Record<string, (sb: ReturnType<typeof service>) => Promise<unknown>> = {
+  settings: async (sb) => (await sb.from('settings').select('data').eq('id', 1).single()).data?.data ?? {},
+  orders: async (sb) => (await sb.from('orders').select('id,order_no,customer_name,company,delivery_date,delivery_time,status,total,order_items(qty)').order('delivery_date', { ascending: false }).limit(2000)).data ?? [],
+  dues: async (sb) => (await sb.from('dues').select('order_id,amount,due_date,paid')).data ?? [],
+  materials: async (sb) => (await sb.from('materials').select('name,stock,min_stock,unit,active')).data ?? [],
+  customers: async (sb) => (await sb.from('customers').select('id')).data ?? [],
+  leads: async (sb) => (await sb.from('leads').select('name,company,boxes,status,created_at').limit(1000)).data ?? [],
+  ai_jobs: async (sb) => (await sb.from('ai_jobs').select('agent_id,status,created_at,cost_actual_usd,cost_estimated_usd').limit(3000)).data ?? [],
+  ai_agents: async (sb) => (await sb.from('ai_agents').select('id,name,workflow_url,enabled')).data ?? [],
+};
+
+async function runHania(sb: ReturnType<typeof service>, job: any, agent: any) {
+  if (!OR_KEY) { await apply(sb, job.id, 'job.failed', { error: { code: 'openrouter_key_missing', message: 'OPENROUTER_API_KEY is not set in Supabase secrets' } }); return { ok: false, error: 'openrouter_key_missing' }; }
+  await apply(sb, job.id, 'job.started', { message: 'Hania is reading the CRM data' });
+  const today = dubaiToday();
+  const { data: hist } = await sb.from('ai_messages').select('role,body,job_id').eq('agent_id', agent.id).order('created_at', { ascending: false }).limit(12);
+  const history = (hist ?? []).reverse().filter((m: any) => m.job_id !== job.id && m.role !== 'system').map((m: any) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.body }));
+  const messages: any[] = [{ role: 'system', content: HANIA_SYSTEM(today) + (agent.instructions ? `\nOwner's extra instructions: ${agent.instructions}` : '') }, ...history, { role: 'user', content: job.input?.message ?? '' }];
+  const tools = Object.entries(TOOLS).map(([name, t]: any) => ({ type: 'function', function: { name, description: t.description, parameters: t.parameters } }));
+  const model = agent.model || 'anthropic/claude-sonnet-5.5';
+  const cache: Record<string, unknown> = {}; const load = async (k: string) => (cache[k] ??= await TABLES[k](sb));
+  let inTok = 0, outTok = 0, cost: number | null = null;
+  for (let round = 0; round < 5; round++) {
+    const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST', signal: AbortSignal.timeout(60000),
+      headers: { Authorization: `Bearer ${OR_KEY}`, 'Content-Type': 'application/json', 'X-Title': 'BFB CRM' },
+      body: JSON.stringify({ model, messages, tools, max_tokens: 900, usage: { include: true } }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      await apply(sb, job.id, 'job.failed', { error: { code: 'openrouter_' + r.status, message: String(body?.error?.message ?? r.statusText).slice(0, 300) }, usage: { model, input_tokens: inTok, output_tokens: outTok, cost_usd: cost } });
+      return { ok: false, error: 'openrouter_' + r.status };
+    }
+    inTok += body.usage?.prompt_tokens ?? 0; outTok += body.usage?.completion_tokens ?? 0;
+    if (typeof body.usage?.cost === 'number') cost = (cost ?? 0) + body.usage.cost;
+    const msg = body.choices?.[0]?.message ?? {};
+    if (!msg.tool_calls?.length) {
+      await apply(sb, job.id, 'job.completed', { summary: String(msg.content ?? '').trim() || '—', usage: { model: body.model ?? model, input_tokens: inTok, output_tokens: outTok, cost_usd: cost } });
+      return { ok: true, mode: 'builtin' };
+    }
+    messages.push(msg);
+    for (const call of msg.tool_calls) {
+      const t: any = (TOOLS as any)[call.function?.name];
+      let result: unknown;
+      if (!t) result = { error: 'unknown tool' };
+      else {
+        let args = {}; try { args = JSON.parse(call.function.arguments || '{}'); } catch { /* */ }
+        const data: Record<string, unknown> = {}; for (const k of t.needs) data[k] = await load(k);
+        result = t.fn(args, data, today);
+        await apply(sb, job.id, 'job.log', { message: `Read data: ${call.function.name}` });
+      }
+      messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
+    }
+  }
+  await apply(sb, job.id, 'job.failed', { error: { code: 'too_many_tool_rounds', message: 'stopped after 5 rounds' }, usage: { model, input_tokens: inTok, output_tokens: outTok, cost_usd: cost } });
+  return { ok: false, error: 'too_many_tool_rounds' };
+}
+
 async function createJob(req: Request) {
   const user = asUser(req);
   if (!user) return err(401, 'unauthenticated', 'sign in first');
@@ -72,6 +134,10 @@ async function dispatch(jobId: string) {
   const { data: agent } = await sb.from('ai_agents').select('*').eq('id', job.agent_id).single();
   const url = agent.workflow_url as string;
   if (url === 'mock://echo') { await runMock(sb, job); return { ok: true, mode: 'mock' }; }
+  if (url === 'builtin://hania') {
+    try { return await runHania(sb, job, agent); }
+    catch (e) { await apply(sb, jobId, 'job.failed', { error: { code: 'builtin_error', message: String((e as Error).message).slice(0, 300) } }); return { ok: false, error: 'builtin_error' }; }
+  }
   if (!SECRET) { await apply(sb, jobId, 'job.failed', { error: { code: 'gateway_secret_missing', message: 'AI_SHARED_SECRET is not set on the gateway' } }); return { ok: false, error: 'gateway_secret_missing' }; }
   const callback = `${URL_}/functions/v1/ai-gateway/jobs/${jobId}/events`;
   const payload = JSON.stringify({
@@ -98,7 +164,7 @@ Deno.serve(async (req) => {
   const path = new URL(req.url).pathname.replace(/^.*\/ai-gateway/, '') || '/';
   try {
     if (req.method === 'GET' && path === '/health') {
-      return json({ contract: CONTRACT_VERSION, ok: true, shared_secret_configured: Boolean(SECRET) });
+      return json({ contract: CONTRACT_VERSION, ok: true, shared_secret_configured: Boolean(SECRET), openrouter_configured: Boolean(OR_KEY) });
     }
     if (req.method === 'POST' && path === '/jobs') return await createJob(req);
 

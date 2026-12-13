@@ -1455,8 +1455,8 @@ begin
     external_comm      = coalesce((p_patch->>'external_comm')::boolean, external_comm),
     updated_at         = now()
   where id = p_id;
-  if (p_patch ? 'workflow_url') and coalesce(p_patch->>'workflow_url','') !~ '^(https://|mock://echo$|$)' then
-    raise exception 'workflow_url must be https:// or mock://echo';
+  if (p_patch ? 'workflow_url') and coalesce(p_patch->>'workflow_url','') !~ '^(https://|mock://echo$|builtin://hania$|$)' then
+    raise exception 'workflow_url must be https://, mock://echo or builtin://hania';
   end if;
   perform public._ai_audit('ai_agent_config', jsonb_build_object('agent', p_id, 'patch', p_patch - 'instructions',
     'instructions_changed', p_patch ? 'instructions'));
