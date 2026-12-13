@@ -4,6 +4,7 @@ import { api, isDemo } from './lib/api.js';
 import { iso, addDays, enrich, stockState, ROLE } from './lib/util.js';
 import Login from './pages/Login.jsx';
 import Today from './pages/Today.jsx';
+import Availability from './pages/Availability.jsx';
 import Orders from './pages/Orders.jsx';
 import QuickOrder from './pages/QuickOrder.jsx';
 import Leads from './pages/Leads.jsx';
@@ -29,6 +30,7 @@ export const useApp = () => useContext(Ctx);
 
 const PAGES = [
   { id: 'today', ic: '📅', label: 'النهاردة', C: Today },
+  { id: 'availability', ic: '✅', label: 'نقدر ناخد؟', C: Availability, admin: true },
   { id: 'leads', ic: '📬', label: 'الفرص', C: Leads, admin: true },
   { id: 'quick-order', ic: '⚡', label: 'طلب سريع', C: QuickOrder, admin: true },
   { id: 'orders', ic: '🧾', label: 'الأوردرات', C: Orders, fin: true },
