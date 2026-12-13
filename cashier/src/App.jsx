@@ -147,7 +147,7 @@ export default function App() {
       {isDemo && <div className="demo">وضع التجربة — البيانات على المتصفح بس. لتشغيل النظام الحقيقي اربطه بـ Supabase (راجع README)</div>}
       <div className={'app' + (isAdmin ? '' : ' big')}>
         <aside className="side">
-          <div className="brand"><img src="logo.jpg" alt="BFB" /><div><b>BFB</b><small>Breakfast Box · الكاشير</small></div></div>
+          <div className="brand"><img src="logo.jpg" alt="BFB" /><div><b>BFB</b></div></div>
           <nav className="nav">
             {pages.map((p) => (
               <a key={p.id} href="#" className={page === p.id ? 'on' : ''} onClick={(e) => { e.preventDefault(); openPage(p.id); }}>
