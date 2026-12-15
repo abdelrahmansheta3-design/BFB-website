@@ -44,3 +44,24 @@ describe('Hania data summaries', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
   });
 });
+
+import { teamFor, checkAssignment, teamPrompt } from '../supabase/functions/_shared/hania-tools.js';
+describe('Hania assigns work to the team', () => {
+  const agents = [
+    { id: 'manager', name: 'Hania', enabled: true, workflow_url: 'builtin://hania' },
+    { id: 'email_copywriter', name: 'Layla', department: 'sales', description: 'writes emails', enabled: true, workflow_url: 'https://n8n/x' },
+    { id: 'lead_generation', name: 'Karim', enabled: false, workflow_url: null },
+    { id: 'quotation_analysis', name: 'Tarek', enabled: true, paused: true, workflow_url: 'https://n8n/y' },
+  ];
+  const team = teamFor(agents);
+  it('team = enabled, connected, not paused, not Hania', () => { expect(team.map((a) => a.id)).toEqual(['email_copywriter']); expect(teamPrompt(team)).toContain('Layla'); });
+  it('accepts an id or a name', () => {
+    expect(checkAssignment({ agent_id: 'email_copywriter', task: 'Write an email to Samana' }, team).ok).toBe(true);
+    expect(checkAssignment({ agent_id: 'layla', task: 'Write an email to Samana' }, team).agent.id).toBe('email_copywriter');
+  });
+  it('refuses agents off the team, empty tasks, and more than 5', () => {
+    expect(checkAssignment({ agent_id: 'lead_generation', task: 'Find leads please' }, team).error).toMatch(/not on the connected team/);
+    expect(checkAssignment({ agent_id: 'email_copywriter', task: 'x' }, team).error).toBeTruthy();
+    expect(checkAssignment({ agent_id: 'email_copywriter', task: 'Write it now' }, team, 5).error).toBeTruthy();
+  });
+});

@@ -11,7 +11,7 @@
 // SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { CONTRACT_VERSION, validateEvent, validateSubtask, verify, sign } from '../_shared/ai-contract.js';
-import { TOOLS, HANIA_SYSTEM, dubaiToday } from '../_shared/hania-tools.js';
+import { TOOLS, HANIA_SYSTEM, dubaiToday, teamFor, teamPrompt, checkAssignment, ASSIGN_TOOL } from '../_shared/hania-tools.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -114,7 +114,7 @@ const TABLES: Record<string, (sb: ReturnType<typeof service>) => Promise<unknown
   customers: async (sb) => (await sb.from('customers').select('id')).data ?? [],
   leads: async (sb) => (await sb.from('leads').select('name,company,boxes,status,created_at').limit(1000)).data ?? [],
   ai_jobs: async (sb) => (await sb.from('ai_jobs').select('agent_id,status,created_at,cost_actual_usd,cost_estimated_usd').limit(3000)).data ?? [],
-  ai_agents: async (sb) => (await sb.from('ai_agents').select('id,name,workflow_url,enabled')).data ?? [],
+  ai_agents: async (sb) => (await sb.from('ai_agents').select('id,name,workflow_url,enabled,paused,department,title,description')).data ?? [],
 };
 
 async function runHania(sb: ReturnType<typeof service>, job: any, agent: any) {
@@ -123,10 +123,12 @@ async function runHania(sb: ReturnType<typeof service>, job: any, agent: any) {
   const today = dubaiToday();
   const { data: hist } = await sb.from('ai_messages').select('role,body,job_id').eq('agent_id', agent.id).order('created_at', { ascending: false }).limit(12);
   const history = (hist ?? []).reverse().filter((m: any) => m.job_id !== job.id && m.role !== 'system').map((m: any) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.body }));
-  const messages: any[] = [{ role: 'system', content: HANIA_SYSTEM(today) + (agent.instructions ? `\nOwner's extra instructions: ${agent.instructions}` : '') }, ...history, { role: 'user', content: job.input?.message ?? '' }];
-  const tools = Object.entries(TOOLS).map(([name, t]: any) => ({ type: 'function', function: { name, description: t.description, parameters: t.parameters } }));
-  const model = agent.model || 'anthropic/claude-sonnet-5.5';
   const cache: Record<string, unknown> = {}; const load = async (k: string) => (cache[k] ??= await TABLES[k](sb));
+  const team = teamFor(await load('ai_agents') as any[], agent.id);
+  const messages: any[] = [{ role: 'system', content: HANIA_SYSTEM(today) + '\n' + teamPrompt(team) + (agent.instructions ? `\nOwner's extra instructions: ${agent.instructions}` : '') }, ...history, { role: 'user', content: job.input?.message ?? '' }];
+  const tools = [...Object.entries(TOOLS).map(([name, t]: any) => ({ type: 'function', function: { name, description: t.description, parameters: t.parameters } })), ...(team.length ? [ASSIGN_TOOL] : [])];
+  const model = agent.model || 'anthropic/claude-sonnet-5.5';
+  let assigned = 0;
   let inTok = 0, outTok = 0, cost: number | null = null;
   for (let round = 0; round < 5; round++) {
     const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -150,7 +152,22 @@ async function runHania(sb: ReturnType<typeof service>, job: any, agent: any) {
     for (const call of msg.tool_calls) {
       const t: any = (TOOLS as any)[call.function?.name];
       let result: unknown;
-      if (!t) result = { error: 'unknown tool' };
+      if (call.function?.name === 'assign_task') {
+        let args = {}; try { args = JSON.parse(call.function.arguments || '{}'); } catch { /* */ }
+        const c: any = checkAssignment(args, team, assigned);
+        if (!c.ok) result = c;
+        else {
+          const { data, error } = await sb.rpc('ai_create_child_job', { p_parent: job.id, p_agent: c.agent.id, p_message: c.task, p_idem: `hania:${job.id}:${c.agent.id}:${assigned}` });
+          if (error) result = { error: error.message };
+          else {
+            assigned++;
+            await apply(sb, job.id, 'job.log', { message: `Assigned to ${c.agent.name}` });
+            const d: any = data.duplicate ? { ok: true } : await dispatch(data.job_id);
+            result = d.ok ? { assigned_to: c.agent.name, job_id: data.job_id, status: 'working' } : { assigned_to: c.agent.name, error: d.error };
+          }
+        }
+      }
+      else if (!t) result = { error: 'unknown tool' };
       else {
         let args = {}; try { args = JSON.parse(call.function.arguments || '{}'); } catch { /* */ }
         const data: Record<string, unknown> = {}; for (const k of t.needs) data[k] = await load(k);
