@@ -129,8 +129,16 @@ export const remote = {
     const d = settings[0]?.data || {};
     return { agents, jobs, events: events.reverse(), approvals, messages: messages.reverse(), records, kill: d.ai_kill_switch === true, testMode: d.ai_test_mode !== false };
   },
-  async aiSend(agentId, message) {
-    const { data, error } = await supabase.functions.invoke('ai-gateway/jobs', { body: { agent_id: agentId, message, idempotency_key: crypto.randomUUID() } });
+  // Photos for the AI chat go to the private ai-uploads bucket; the gateway passes short-lived links to the model.
+  async aiUpload(file) {
+    const { data: { session } } = await supabase.auth.getSession();
+    const safe = (file.name || 'photo').replace(/[^\w.\-]+/g, '_').slice(-60);
+    const path = `${session.user.id}/${Date.now()}-${safe}`;
+    ok(await supabase.storage.from('ai-uploads').upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false }));
+    return path;
+  },
+  async aiSend(agentId, message, attachments = []) {
+    const { data, error } = await supabase.functions.invoke('ai-gateway/jobs', { body: { agent_id: agentId, message, attachments, idempotency_key: crypto.randomUUID() } });
     if (error) { let m = error.message; try { m = (await error.context.json()).error?.message || m; } catch { /* */ } throw new Error(m); }
     return data;
   },

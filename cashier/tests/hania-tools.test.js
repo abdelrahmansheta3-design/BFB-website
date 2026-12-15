@@ -65,3 +65,26 @@ describe('Hania assigns work to the team', () => {
     expect(checkAssignment({ agent_id: 'email_copywriter', task: 'Write it now' }, team, 5).error).toBeTruthy();
   });
 });
+
+import { checkCrmEntry, crmReference } from '../supabase/functions/_shared/hania-tools.js';
+describe('Hania proposes CRM entries (written only after approval)', () => {
+  it('expense: needs a positive amount, cleans numbers, keeps only known fields', () => {
+    const r = checkCrmEntry({ kind: 'expense', data: { amount: '1,250.50 AED', supplier_name: 'Al Ain Farms', expense_date: '2026-12-14', hack: 'x' } });
+    expect(r.ok).toBe(true); expect(r.content.data.amount).toBe(1250.5); expect(r.content.data.hack).toBeUndefined();
+    expect(checkCrmEntry({ kind: 'expense', data: { amount: 0 } }).error).toBeTruthy();
+  });
+  it('expense: credit needs a due date; bad dates and methods refused', () => {
+    expect(checkCrmEntry({ kind: 'expense', data: { amount: 10, payment_method: 'credit' } }).error).toMatch(/due_date/);
+    expect(checkCrmEntry({ kind: 'expense', data: { amount: 10, expense_date: '14/12/2026' } }).error).toBeTruthy();
+    expect(checkCrmEntry({ kind: 'expense', data: { amount: 10, payment_method: 'bitcoin' } }).error).toBeTruthy();
+  });
+  it('supplier and supplier_item need names; unknown kinds refused', () => {
+    expect(checkCrmEntry({ kind: 'supplier', data: {} }).error).toBeTruthy();
+    expect(checkCrmEntry({ kind: 'supplier_item', data: { supplier_name: 'A', name: 'Eggs', price: '12' } }).content.data.price).toBe(12);
+    expect(checkCrmEntry({ kind: 'order', data: {} }).error).toBeTruthy();
+  });
+  it('reference lists active suppliers and expense groups', () => {
+    const r = crmReference({}, { suppliers: [{ name: 'A', kind: 'x' }, { name: 'B', active: false }], settings: { expense_groups: [{ name: 'Food', kind: 'cogs', items: ['Eggs'] }] }, materials: [] });
+    expect(r.suppliers.map((s) => s.name)).toEqual(['A']); expect(r.expense_groups[0].items).toEqual(['Eggs']);
+  });
+});

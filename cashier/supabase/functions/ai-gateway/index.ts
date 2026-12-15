@@ -11,7 +11,7 @@
 // SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { CONTRACT_VERSION, validateEvent, validateSubtask, verify, sign } from '../_shared/ai-contract.js';
-import { TOOLS, HANIA_SYSTEM, dubaiToday, teamFor, teamPrompt, checkAssignment, ASSIGN_TOOL } from '../_shared/hania-tools.js';
+import { TOOLS, HANIA_SYSTEM, dubaiToday, teamFor, teamPrompt, checkAssignment, ASSIGN_TOOL, checkCrmEntry, PROPOSE_TOOL } from '../_shared/hania-tools.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -114,8 +114,45 @@ const TABLES: Record<string, (sb: ReturnType<typeof service>) => Promise<unknown
   customers: async (sb) => (await sb.from('customers').select('id')).data ?? [],
   leads: async (sb) => (await sb.from('leads').select('name,company,boxes,status,created_at').limit(1000)).data ?? [],
   ai_jobs: async (sb) => (await sb.from('ai_jobs').select('agent_id,status,created_at,cost_actual_usd,cost_estimated_usd').limit(3000)).data ?? [],
+  suppliers: async (sb) => (await sb.from('suppliers').select('name,kind,phone,active')).data ?? [],
   ai_agents: async (sb) => (await sb.from('ai_agents').select('id,name,workflow_url,enabled,paused,department,title,description')).data ?? [],
 };
+
+// Photos the owner attached (private bucket ai-uploads) go to the model as short-lived signed links.
+async function userContent(sb: ReturnType<typeof service>, job: any) {
+  const text = String(job.input?.message ?? '');
+  const paths: string[] = Array.isArray(job.input?.attachments) ? job.input.attachments.slice(0, 4) : [];
+  if (!paths.length) return text;
+  const parts: any[] = [{ type: 'text', text: text || 'See the attached photo(s).' }];
+  for (const p of paths) {
+    const { data } = await sb.storage.from('ai-uploads').createSignedUrl(p, 900);
+    if (data?.signedUrl) parts.push({ type: 'image_url', image_url: { url: data.signedUrl } });
+  }
+  return parts;
+}
+
+// Built-in specialist (workflow_url = builtin://agent): one model call with the agent's own instructions. No outside contact.
+async function runAgent(sb: ReturnType<typeof service>, job: any, agent: any) {
+  if (!OR_KEY) { await apply(sb, job.id, 'job.failed', { error: { code: 'openrouter_key_missing', message: 'OPENROUTER_API_KEY is not set in Supabase secrets' } }); return { ok: false, error: 'openrouter_key_missing' }; }
+  await apply(sb, job.id, 'job.started', { message: `${agent.name} is working` });
+  const model = agent.model || 'anthropic/claude-sonnet-5.5';
+  const system = `You are ${agent.name}, ${agent.title} at BFB (premium breakfast boxes for Dubai real-estate developers' broker briefings). ${agent.description ?? ''}\n`
+    + (agent.instructions ? agent.instructions + '\n' : '')
+    + 'Never invent facts, names, prices or sources. You cannot contact anyone: produce drafts and analysis only. Reply in the language of the task, ready for the owner to read.'
+    + (job.test_mode ? '\nTEST MODE: nothing is sent to anyone.' : '');
+  const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST', signal: AbortSignal.timeout(120000),
+    headers: { Authorization: `Bearer ${OR_KEY}`, 'Content-Type': 'application/json', 'X-Title': 'BFB CRM' },
+    body: JSON.stringify({ model, max_tokens: 4000, usage: { include: true }, messages: [{ role: 'system', content: system }, { role: 'user', content: await userContent(sb, job) }] }),
+  });
+  const body = await r.json().catch(() => ({}));
+  const usage = { model: body.model ?? model, input_tokens: body.usage?.prompt_tokens ?? null, output_tokens: body.usage?.completion_tokens ?? null, cost_usd: typeof body.usage?.cost === 'number' ? body.usage.cost : null };
+  if (!r.ok) { await apply(sb, job.id, 'job.failed', { error: { code: 'openrouter_' + r.status, message: String(body?.error?.message ?? r.statusText).slice(0, 300) }, usage }); return { ok: false, error: 'openrouter_' + r.status }; }
+  const text = String(body.choices?.[0]?.message?.content ?? '').trim();
+  if (!text) { await apply(sb, job.id, 'job.failed', { error: { code: 'empty_answer', message: 'The model returned no text (it may have run out of room). Try again.' }, usage }); return { ok: false, error: 'empty_answer' }; }
+  await apply(sb, job.id, 'job.completed', { summary: text.slice(0, 8000), usage });
+  return { ok: true, mode: 'builtin' };
+}
 
 async function runHania(sb: ReturnType<typeof service>, job: any, agent: any) {
   if (!OR_KEY) { await apply(sb, job.id, 'job.failed', { error: { code: 'openrouter_key_missing', message: 'OPENROUTER_API_KEY is not set in Supabase secrets' } }); return { ok: false, error: 'openrouter_key_missing' }; }
@@ -125,8 +162,8 @@ async function runHania(sb: ReturnType<typeof service>, job: any, agent: any) {
   const history = (hist ?? []).reverse().filter((m: any) => m.job_id !== job.id && m.role !== 'system').map((m: any) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.body }));
   const cache: Record<string, unknown> = {}; const load = async (k: string) => (cache[k] ??= await TABLES[k](sb));
   const team = teamFor(await load('ai_agents') as any[], agent.id);
-  const messages: any[] = [{ role: 'system', content: HANIA_SYSTEM(today) + '\n' + teamPrompt(team) + (agent.instructions ? `\nOwner's extra instructions: ${agent.instructions}` : '') }, ...history, { role: 'user', content: job.input?.message ?? '' }];
-  const tools = [...Object.entries(TOOLS).map(([name, t]: any) => ({ type: 'function', function: { name, description: t.description, parameters: t.parameters } })), ...(team.length ? [ASSIGN_TOOL] : [])];
+  const messages: any[] = [{ role: 'system', content: HANIA_SYSTEM(today) + '\n' + teamPrompt(team) + (agent.instructions ? `\nOwner's extra instructions: ${agent.instructions}` : '') }, ...history, { role: 'user', content: await userContent(sb, job) }];
+  const tools = [...Object.entries(TOOLS).map(([name, t]: any) => ({ type: 'function', function: { name, description: t.description, parameters: t.parameters } })), ...(team.length ? [ASSIGN_TOOL] : []), PROPOSE_TOOL];
   const model = agent.model || 'anthropic/claude-sonnet-5.5';
   let assigned = 0;
   let inTok = 0, outTok = 0, cost: number | null = null;
@@ -134,7 +171,7 @@ async function runHania(sb: ReturnType<typeof service>, job: any, agent: any) {
     const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST', signal: AbortSignal.timeout(60000),
       headers: { Authorization: `Bearer ${OR_KEY}`, 'Content-Type': 'application/json', 'X-Title': 'BFB CRM' },
-      body: JSON.stringify({ model, messages, tools, max_tokens: 900, usage: { include: true } }),
+      body: JSON.stringify({ model, messages, tools, max_tokens: 3000, usage: { include: true } }),
     });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) {
@@ -161,10 +198,25 @@ async function runHania(sb: ReturnType<typeof service>, job: any, agent: any) {
           if (error) result = { error: error.message };
           else {
             assigned++;
+            if (!data.duplicate && Array.isArray(job.input?.attachments) && job.input.attachments.length) {   // the specialist sees the same photos
+              const { data: cj } = await sb.from('ai_jobs').select('input').eq('id', data.job_id).single();
+              await sb.from('ai_jobs').update({ input: { ...(cj?.input ?? {}), attachments: job.input.attachments } }).eq('id', data.job_id);
+            }
             await apply(sb, job.id, 'job.log', { message: `Assigned to ${c.agent.name}` });
             const d: any = data.duplicate ? { ok: true } : await dispatch(data.job_id);
             result = d.ok ? { assigned_to: c.agent.name, job_id: data.job_id, status: 'working' } : { assigned_to: c.agent.name, error: d.error };
           }
+        }
+      }
+      else if (call.function?.name === 'propose_crm_entry') {
+        let args = {}; try { args = JSON.parse(call.function.arguments || '{}'); } catch { /* */ }
+        const c: any = checkCrmEntry(args);
+        if (!c.ok) result = c;
+        else {
+          const { data: ap, error } = await sb.from('ai_approvals').insert({ job_id: job.id, trace_id: job.trace_id, agent_id: agent.id, action: 'crm_write',
+            target: c.summary, content: c.content, purpose: 'Enter into the CRM after your approval', estimated_cost_usd: 0 }).select('id').single();
+          result = error ? { error: error.message } : { approval_card_created: true, approval_id: ap.id, note: 'Nothing is written until the owner presses موافق in the approvals list.' };
+          if (!error) await apply(sb, job.id, 'job.log', { message: `Approval card: ${c.summary}` });
         }
       }
       else if (!t) result = { error: 'unknown tool' };
@@ -188,6 +240,12 @@ async function createJob(req: Request) {
   const { data, error } = await user.rpc('ai_create_job', { p_agent: b.agent_id, p_message: b.message, p_parent: b.parent_job_id ?? null, p_idem: b.idempotency_key ?? null });
   if (error) return err(400, 'rejected', error.message);
   if (data.duplicate) return json({ contract: CONTRACT_VERSION, ...data });
+  const att = Array.isArray(b.attachments) ? b.attachments.filter((p: unknown) => typeof p === 'string' && /^[0-9a-f-]{36}\/[\w.\-]{1,120}$/.test(p)).slice(0, 4) : [];
+  if (att.length) {
+    const sb = service();
+    const { data: j } = await sb.from('ai_jobs').select('input').eq('id', data.job_id).single();
+    await sb.from('ai_jobs').update({ input: { ...(j?.input ?? {}), attachments: att } }).eq('id', data.job_id);
+  }
   return json({ contract: CONTRACT_VERSION, ...data, dispatch: await dispatch(data.job_id) });
 }
 
@@ -199,6 +257,10 @@ async function dispatch(jobId: string) {
   const url = agent.workflow_url as string;
   if (url === 'mock://manager') { await runMockManager(sb, job); return { ok: true, mode: 'mock' }; }
   if (url.startsWith('mock://')) { await runMock(sb, job, url.slice(7)); return { ok: true, mode: 'mock' }; }
+  if (url === 'builtin://agent') {
+    try { return await runAgent(sb, job, agent); }
+    catch (e) { await apply(sb, jobId, 'job.failed', { error: { code: 'builtin_error', message: String((e as Error).message).slice(0, 300) } }); return { ok: false, error: 'builtin_error' }; }
+  }
   if (url === 'builtin://hania') {
     try { return await runHania(sb, job, agent); }
     catch (e) { await apply(sb, jobId, 'job.failed', { error: { code: 'builtin_error', message: String((e as Error).message).slice(0, 300) } }); return { ok: false, error: 'builtin_error' }; }

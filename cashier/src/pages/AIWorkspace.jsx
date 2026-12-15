@@ -117,15 +117,19 @@ export default function AIWorkspace() {
 const Kpi = ({ label, value, warn }) => <div className={'card aiw-kpi' + (warn ? ' warn' : '')}><small>{label}</small><b dir="ltr">{value}</b></div>;
 
 function Chat({ agent, st, ai, run, t, onJob }) {
-  const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
-  const end = useRef(null);
+  const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [files, setFiles] = useState([]);
+  const end = useRef(null); const pick = useRef(null);
   const msgs = ai.messages.filter((m) => m.agent_id === agent.id);
   const jobOf = (id) => ai.jobs.find((j) => j.id === id);
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [msgs.length]);
   const blocked = ai.kill ? 'الإيقاف الطارئ شغّال' : st === 'not_configured' ? 'الـAgent ده مش متوصّل بـworkflow لسه. وصّله من تاب الإعدادات (أو استخدم mock://echo أو mock://sales أو mock://procurement للتجربة).' : st === 'offline' ? 'الـAgent ده مقفول. شغّله من الإعدادات.' : st === 'paused' ? 'الـAgent ده متوقف مؤقتًا.' : null;
   const send = async () => {
-    if (!msg.trim() || busy) return; setBusy(true);
-    const ok = await run(() => api.aiSend(agent.id, msg.trim())); if (ok) setMsg(''); setBusy(false);
+    if ((!msg.trim() && !files.length) || busy) return; setBusy(true);
+    const ok = await run(async () => {
+      const paths = []; for (const f of files) paths.push(await api.aiUpload(f));
+      return api.aiSend(agent.id, msg.trim() || 'راجع الصور دي', paths);
+    });
+    if (ok) { setMsg(''); setFiles([]); } setBusy(false);
   };
   return (
     <div>
@@ -135,7 +139,7 @@ function Chat({ agent, st, ai, run, t, onJob }) {
           const j = m.job_id && jobOf(m.job_id);
           return (
             <div key={m.id} className={'aiw-msg ' + m.role}>
-              <div className="aiw-bubble" dir="auto">{m.body}</div>
+              <div className="aiw-bubble" dir="auto">{m.body}{m.role === 'user' && j?.input?.attachments?.length > 0 && <div className="muted small">📎 {j.input.attachments.length} {t('صورة')}</div>}</div>
               <div className="muted small">
                 {dateTime(m.created_at)}
                 {m.role === 'user' && j && <> · <a href="#" onClick={(e) => { e.preventDefault(); onJob(j.id); }}><Badge kind={JST[j.status][1]}>{t(JST[j.status][0])}{j.progress != null && !TERMINAL.includes(j.status) ? ` ${j.progress}%` : ''}</Badge></a></>}
@@ -147,9 +151,12 @@ function Chat({ agent, st, ai, run, t, onJob }) {
       </div>
       {blocked ? <div className="banner info small">{t(blocked)}</div> : (
         <div className="row" style={{ marginTop: 10, alignItems: 'flex-end' }}>
+          <input ref={pick} type="file" accept="image/*" multiple hidden onChange={(e) => { setFiles([...files, ...e.target.files].slice(0, 4)); e.target.value = ''; }} />
+          <button className="btn" title={t('ارفع صور (لحد ٤)')} onClick={() => pick.current?.click()}>📎{files.length ? ` ${files.length}` : ''}</button>
+          {files.length > 0 && <button className="btn sm" onClick={() => setFiles([])}>✕</button>}
           <textarea rows={2} dir="auto" value={msg} placeholder={t('اكتب طلبك بالعربي أو الإنجليزي…')} onChange={(e) => setMsg(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} style={{ flex: 1 }} />
-          <button className="btn pri" disabled={busy || !msg.trim()} onClick={send}>{busy ? '…' : t('ابعت')}</button>
+          <button className="btn pri" disabled={busy || (!msg.trim() && !files.length)} onClick={send}>{busy ? '…' : t('ابعت')}</button>
         </div>
       )}
     </div>
@@ -249,7 +256,7 @@ function Settings({ agent, run, t, isOwner }) {
   };
   return (
     <div className="form">
-      <Field label={t('رابط الـworkflow (n8n)')} full><input dir="ltr" value={f.workflow_url || ''} onChange={set('workflow_url')} placeholder="https://… or mock://echo" /></Field>
+      <Field label={t('رابط الـworkflow (n8n)')} full><input dir="ltr" value={f.workflow_url || ''} onChange={set('workflow_url')} placeholder="builtin://agent · https://… · mock://echo" /></Field>
       <Field label={t('الموديل (OpenRouter)')}><input dir="ltr" value={f.model || ''} onChange={set('model')} placeholder="anthropic/…" /></Field>
       <Field label={t('حد المهام في اليوم')}><input type="number" value={f.max_tasks_per_day} onChange={set('max_tasks_per_day')} /></Field>
       <Field label={t('ميزانية يومية ($)')}><input type="number" step="0.01" value={f.daily_budget_usd} onChange={set('daily_budget_usd')} /></Field>
@@ -277,7 +284,8 @@ function Approvals({ items, agents, run, t }) {
           <div className="row"><b>{name(a.agent_id)}</b><Badge>{a.action}</Badge>{a.target && <span>{a.target}</span>}<span className="sp" /><span className="muted small">{dateTime(a.created_at)}</span></div>
           {a.recipients?.length > 0 && <div className="small" dir="ltr">→ {a.recipients.map((r) => (typeof r === 'string' ? r : r.email || r.name)).join(', ')}</div>}
           {a.purpose && <div className="muted small">{a.purpose}</div>}
-          <pre className="aiw-pre" dir="auto">{a.content?.subject ? `${a.content.subject}\n\n${a.content.body || ''}` : JSON.stringify(a.content, null, 2)}</pre>
+          {a.action === 'crm_write' ? <table className="small" dir="auto"><tbody><tr><td className="muted">{t('النوع')}</td><td><b>{a.content?.kind}</b></td></tr>{Object.entries(a.content?.data || {}).map(([k, v]) => <tr key={k}><td className="muted">{k}</td><td>{String(v)}</td></tr>)}</tbody></table> :
+          <pre className="aiw-pre" dir="auto">{a.content?.subject ? `${a.content.subject}\n\n${a.content.body || ''}` : JSON.stringify(a.content, null, 2)}</pre>}
           {a.estimated_cost_usd != null && <div className="muted small">{t('تكلفة متوقعة')}: {money(a.estimated_cost_usd)}</div>}
           <div className="row" style={{ marginTop: 6 }}>
             <input placeholder={t('سبب الرفض أو المطلوب تعديله')} value={note[a.id] || ''} onChange={(e) => setNote({ ...note, [a.id]: e.target.value })} style={{ flex: 1 }} />

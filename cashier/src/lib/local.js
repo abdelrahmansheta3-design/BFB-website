@@ -248,6 +248,7 @@ export const local = {
     need(isAdmin()); const d = load(); const sd = d.settings.data;
     return { agents: [...d.ai_agents].sort((a, b) => a.sort - b.sort), jobs: [...d.ai_jobs].reverse(), events: d.ai_job_events, approvals: [...d.ai_approvals].reverse(), messages: d.ai_messages, records: d.ai_records || [], kill: sd.ai_kill_switch === true, testMode: sd.ai_test_mode !== false };
   },
+  async aiUpload() { throw new Error('demo mode: photo upload needs the real CRM'); },
   async aiSend(agentId, message) {
     need(isAdmin()); const d = load(); const a = d.ai_agents.find((x) => x.id === agentId); const now = new Date().toISOString();
     if (!String(message || '').trim()) throw new Error('message is empty');
