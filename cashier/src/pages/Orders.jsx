@@ -11,7 +11,7 @@ import { qrKind } from '../lib/labels.js';
 const blank = (s) => ({
   customer_id: '', customer_name: '', company: '', customer_phone: '', receiver_name: '', receiver_phone: '', address: '', map_link: '',
   delivery_date: addDays(iso(), 2), delivery_time: '09:00', channel: 'واتساب', source: s.source_options?.[0] || '',
-  attributed_to: s.attribution_options?.[0] || '', notes: '', discount: 0, payment_method: 'cash',
+  attributed_to: s.attribution_options?.[0] || '', notes: '', discount: 0, payment_method: 'cash', is_sample: false,
 });
 
 function CustomerPicker({ f, setF }) {
@@ -77,21 +77,21 @@ export function OrderView({ tabId, orderId }) {
   const [payRef, setPayRef] = useState({ reference: '', cheque_type: '', cheque_due_date: '' });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const subtotal = items.reduce((s, i) => s + (Number(i.qty) || 0) * (Number(i.unit_price) || 0), 0);
-  const total = Math.max(subtotal - (Number(f.discount) || 0), 0);
+  const total = f.is_sample ? 0 : Math.max(subtotal - (Number(f.discount) || 0), 0);
   const boxes = data.boxes.filter((b) => b.active);
 
   const setItem = (idx, patch) => setItems(items.map((it, i) => i === idx ? { ...it, ...patch } : it));
   const pickBox = (idx, id) => { const b = data.boxes.find((x) => x.id === id); setItem(idx, { box_id: id, box_name: b.name, unit_price: b.price }); };
 
   const save = async () => {
-    if (!f.customer_name.trim()) return act(async () => { throw new Error('اكتب اسم العميل'); });
+    if (!f.is_sample && !f.customer_name.trim()) return act(async () => { throw new Error('اكتب اسم العميل'); });
     if (!f.delivery_date) return act(async () => { throw new Error('اختار تاريخ التسليم'); });
     if (!f.attributed_to) return act(async () => { throw new Error('اختار الأوردر باسم مين'); });
     if (f.map_link && f.map_link.trim() && !safeUrl(f.map_link)) return act(async () => { throw new Error('لينك الموقع لازم يبدأ بـ http:// أو https://'); });
     const clean = items.filter((i) => i.box_id && Number(i.qty) > 0).map((i) => ({ ...i, qty: Number(i.qty), unit_price: Number(i.unit_price) || 0 }));
     const ok = await act(async () => {
       const o = { ...f, discount: Number(f.discount) || 0, map_link: safeUrl(f.map_link) }; delete o.order_items;
-      if (!o.customer_id && o.customer_name.trim()) {          // مفيش عميل مختار: نلاقيه بالتليفون/الاسم أو نعمله تلقائي
+      if (!o.is_sample && !o.customer_id && o.customer_name.trim()) {          // مفيش عميل مختار: نلاقيه بالتليفون/الاسم أو نعمله تلقائي
         const ph = (o.customer_phone || '').trim();
         const found = data.customers.find((c) => (ph && (c.phone || '').trim() === ph) || (c.name === o.customer_name.trim() && (c.company || '') === (o.company || '')));
         o.customer_id = found?.id || (await api.saveRow('customers', { name: o.customer_name.trim(), company: o.company || '', title: '', phone: ph, email: '', address: o.address || '', notes: '', credit_limit: null, active: true }))?.id || '';
@@ -117,9 +117,10 @@ export function OrderView({ tabId, orderId }) {
       <div className="top"><h1>{isNew ? 'أوردر جديد' : `أوردر #${order.order_no}`}</h1><span className="sp" />{!isNew && <button className="btn" onClick={() => setLbl(true)}>🏷 ملصق QR</button>}<button className="btn" onClick={onClose}>إغلاق التاب ✕</button></div>
       {!isNew && <div className="tabs"><button className={'tab' + (tab === 'details' ? ' on' : '')} onClick={() => setTab('details')}>التفاصيل</button><button className={'tab' + (tab === 'pay' ? ' on' : '')} onClick={() => setTab('pay')}>الدفع</button></div>}
       {tab === 'details' && <>
+        <label className="chk" style={{ marginBottom: 12 }}><input type="checkbox" checked={!!f.is_sample} onChange={(e) => setF({ ...f, is_sample: e.target.checked })} /><span><b>سامبل</b> — من غير عميل وبسعر صفر، بيخصم من المخزون بس ومش بيدخل المبيعات</span></label>
         <div className="form">
           <CustomerPicker f={f} setF={setF} />
-          <Field label="اسم العميل" req><input value={f.customer_name} onChange={set('customer_name')} /></Field>
+          <Field label={f.is_sample ? 'اسم المستلم / الجهة (اختياري)' : 'اسم العميل'} req={!f.is_sample}><input value={f.customer_name} onChange={set('customer_name')} /></Field>
           <Field label="الشركة"><input value={f.company || ''} onChange={set('company')} /></Field>
           <Field label="رقم العميل"><input dir="ltr" value={f.customer_phone || ''} onChange={set('customer_phone')} /></Field>
           <Field label="اسم المستلم"><input value={f.receiver_name || ''} onChange={set('receiver_name')} /></Field>
@@ -162,7 +163,7 @@ export function OrderView({ tabId, orderId }) {
           <Field label="الأوردر باسم مين" req><select value={f.attributed_to || ''} onChange={set('attributed_to')}>{(settings.attribution_options || []).map((x) => <option key={x}>{x}</option>)}</select></Field>
           <Field label="ملاحظات" full><textarea value={f.notes || ''} onChange={set('notes')} placeholder="حساسية، تغيير في المحتوى، تعليمات تسليم…" /></Field>
         </div>
-        {isNew && <>
+        {isNew && !f.is_sample && <>
           <h3 style={{ margin: '18px 0 8px' }}>الدفع</h3>
           <div className="tabs">{[['cash', 'كاش'], ['transfer', 'تحويل'], ['cheque', 'شيك']].map(([k, l]) => <button key={k} className={'tab' + (f.payment_method === k ? ' on' : '')} onClick={() => setF({ ...f, payment_method: k })}>{l}</button>)}</div>
           {f.payment_method === 'transfer' && <div className="form"><Field label="رقم التحويل"><input value={payRef.reference} onChange={(e) => setPayRef({ ...payRef, reference: e.target.value })} /></Field></div>}
@@ -254,7 +255,7 @@ export default function Orders() {
       </div>
       <div className="card tw">
         {rows.length === 0 ? <Empty>{t('مفيش أوردرات')}</Empty> : <table><thead><tr><th>{t('#')}</th><th>{t('التسليم')}</th><th>{t('العميل')}</th><th className="num">{t('بوكسات')}</th><th className="num">{t('الإجمالي')}</th><th>{t('الدفع')}</th><th>{t('باسم')}</th><th>{t('الحالة')}</th></tr></thead><tbody>
-          {rows.map((o) => { const paid = paidOf(data, o.id); const pk = paid >= o.total - 0.01 ? ['مدفوع', 'ok'] : paid > 0 ? ['جزئي', 'warn'] : ['غير مدفوع', 'bad']; return (
+          {rows.map((o) => { const paid = paidOf(data, o.id); const pk = o.is_sample ? ['سامبل', 'gray'] : paid >= o.total - 0.01 ? ['مدفوع', 'ok'] : paid > 0 ? ['جزئي', 'warn'] : ['غير مدفوع', 'bad']; return (
             <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => openOrder(o.id)}>
               <td className="muted">{o.order_no}</td><td>{dateShort(o.delivery_date)} <span className="muted small">{timeOnly(o.delivery_time)}</span></td>
               <td><b>{o.company || o.customer_name}</b>{o.company && <div className="muted small">{o.customer_name}</div>}</td>

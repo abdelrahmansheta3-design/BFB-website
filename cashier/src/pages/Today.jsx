@@ -8,7 +8,7 @@ import LabelsModal from './Labels.jsx';
 export function OrderCard({ o, onOpen, onLabel }) {
   const { isAdmin, act, data } = useApp();
   const paid = isAdmin ? paidOf(data, o.id) : null;
-  const pay = isAdmin ? (paid >= o.total - 0.01 ? ['مدفوع', 'ok'] : paid > 0 ? ['مدفوع جزئيًا', 'warn'] : ['غير مدفوع', 'bad']) : null;
+  const pay = isAdmin && !o.is_sample ? (paid >= o.total - 0.01 ? ['مدفوع', 'ok'] : paid > 0 ? ['مدفوع جزئيًا', 'warn'] : ['غير مدفوع', 'bad']) : null;
   const next = NEXT[o.status];
   return (
     <div className={'order ' + o.status}>
@@ -17,6 +17,7 @@ export function OrderCard({ o, onOpen, onLabel }) {
         <b>{o.company || o.customer_name}</b>
         <Badge kind={o.status === 'delivered' ? 'ok' : o.status === 'cancelled' ? 'gray' : ''}>{STATUS[o.status]}</Badge>
         <span className="muted small">#{o.order_no}</span>
+        {o.is_sample && <Badge kind="gray">سامبل</Badge>}
         <span className="sp" />
         {pay && <Badge kind={pay[1]}>{pay[0]}{pay[1] !== 'ok' ? ` · ${money(o.total - paid)}` : ''}</Badge>}
       </div>
