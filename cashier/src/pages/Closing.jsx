@@ -27,16 +27,17 @@ export default function Closing() {
   const locked = monthScope && data.month_locks.some((l) => l.month === month);
 
   // ---------- الإيراد ----------
-  const orders = useMemo(() => data.orders.filter((o) => o.status === 'delivered' && (orderScope ? picked.includes(o.id) : inPeriod(o.delivery_date))).sort((a, b) => a.delivery_date.localeCompare(b.delivery_date)), [data, scope, month, from, to, picked]);
+  const deliveredAll = useMemo(() => data.orders.filter((o) => o.status === 'delivered' && (orderScope ? picked.includes(o.id) : inPeriod(o.delivery_date))).sort((a, b) => a.delivery_date.localeCompare(b.delivery_date)), [data, scope, month, from, to, picked]);   // بالسامبل (للتكلفة)
+  const orders = useMemo(() => deliveredAll.filter((o) => !o.is_sample), [deliveredAll]);   // للإيراد: من غير سامبل
   const S = useMemo(() => ({ gross: orders.reduce((s, o) => s + Number(o.subtotal), 0), disc: orders.reduce((s, o) => s + Number(o.discount), 0), revenue: orders.reduce((s, o) => s + Number(o.total), 0), boxes: orders.reduce((s, o) => s + boxCount(o), 0) }), [orders]);
 
   // ---------- استهلاك الوصفات (بتكلفة متجمّدة وقت التسليم) ----------
   const consumption = useMemo(() => {
-    let t = 0, live = 0;
+    let t = 0, live = 0, smp = 0;
     const liveCost = (boxId) => data.box_items.filter((b) => b.box_id === boxId).reduce((s, b) => { const m = data.materials.find((x) => x.id === b.material_id); return s + (m ? matCostPerUnit(m) * b.qty : 0); }, 0);
-    orders.forEach((o) => (o.order_items || []).forEach((i) => { if (i.cost_snapshot != null) t += Number(i.cost_snapshot) * i.qty; else { t += liveCost(i.box_id) * i.qty; live += i.qty; } }));
-    return { total: t, liveBoxes: live };
-  }, [orders, data]);
+    deliveredAll.forEach((o) => (o.order_items || []).forEach((i) => { let c; if (i.cost_snapshot != null) c = Number(i.cost_snapshot) * i.qty; else { c = liveCost(i.box_id) * i.qty; live += i.qty; } t += c; if (o.is_sample) smp += c; }));
+    return { total: t, liveBoxes: live, sample: smp };
+  }, [deliveredAll, data]);
 
   // ---------- COGS بالجرد (للشهر بس) ----------
   const cnt = (m) => data.inventory_counts.filter((c) => c.month === m);
@@ -72,7 +73,7 @@ export default function Closing() {
   }, [salaries, scope, month, from, to, data]);
   const commCost = useMemo(() => {
     if (!comm || orderScope) return 0; const p = settings.commission_person; const thr = Number(settings.commission_threshold) || 0; const per = Number(settings.commission_per_box) || 0;
-    const mine = data.orders.filter((o) => o.status === 'delivered' && o.attributed_to === p);
+    const mine = data.orders.filter((o) => o.status === 'delivered' && o.attributed_to === p && !o.is_sample);
     const start = scope === 'all' ? '0000' : monthScope ? month + '-01' : from; const end = scope === 'all' ? '9999' : monthScope ? month + '-31' : to;
     const before = mine.filter((o) => o.delivery_date < start).reduce((s, o) => s + boxCount(o), 0); const through = mine.filter((o) => o.delivery_date <= end).reduce((s, o) => s + boxCount(o), 0);
     return Math.max(through - Math.max(thr, before), 0) * per;
@@ -122,6 +123,7 @@ export default function Closing() {
                 <tr><td>− {t('مخزون آخر الشهر')} <span className="muted small">({t('جرد')} {month})</span></td><td className="num">{hasClose ? money(closing) : <Badge kind="warn">{t('مفيش جرد')}</Badge>}</td></tr>
                 <tr className="hl"><td><b>{t('COGS بالجرد')}</b></td><td className="num b">{countMode ? money(cogsCount) : '—'}</td></tr>
                 <tr><td>{t('استهلاك الوصفات')} <span className="muted small">({t('بوكسات اتسلّمت × تكلفة متجمّدة')})</span></td><td className="num">{money(consumption.total)}</td></tr>
+                {consumption.sample > 0 && <tr><td className="muted small">↳ {t('منها تكلفة السامبل')}</td><td className="num muted small">{money(consumption.sample)}</td></tr>}
                 {countMode && <tr className="hl"><td><b>{t('هالك / فرق جرد')}</b></td><td className={'num b ' + (shrink > 0 ? 'bad-t' : 'ok-t')}>{money(shrink)}</td></tr>}
               </tbody></table>
               {!hasClose && <div className="banner warn" style={{ marginTop: 10 }}>⚠️ <span>{t('مفيش جرد لآخر الشهر — النتيجة دلوقتي')} <b>{t('تقديرية')}</b> (COGS = {t('استهلاك الوصفات')}). {t('سجّل الجرد من صفحة "جرد آخر الشهر".')}</span></div>}

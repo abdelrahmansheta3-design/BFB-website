@@ -17,6 +17,9 @@ const EN = {
   'كام بوكس من كل نوع': 'Boxes by type', 'الخامات المطلوبة للتحضير': 'Materials needed today',
   '+ أوردر جديد': '+ New order', '+ استلام': '+ Receive', '🏷 ملصق QR': '🏷 QR label',
   'طباعة الصفحة': 'Print page',
+  'سامبل': 'Sample', 'من غير عميل وبسعر صفر، بيخصم من المخزون بس ومش بيدخل المبيعات': 'no customer, price 0 — only deducts stock, not counted in sales',
+  'اسم المستلم (اختياري)': 'Recipient name (optional)', 'ملاحظات على الأوردر': 'Order notes', 'أي تعليمات للتحضير أو التسليم…': 'Any prep or delivery instructions…',
+  'منها تكلفة السامبل': 'of which sample cost',
   // صفحة الأوردرات
   'القادمة': 'Upcoming', 'السابقة': 'Past', 'كل الحالات': 'All statuses',
   'بحث بالاسم / الشركة / الرقم': 'Search by name / company / number', 'مفيش أوردرات': 'No orders',

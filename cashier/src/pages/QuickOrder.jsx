@@ -35,32 +35,34 @@ export default function QuickOrder() {
   const [dueDate, setDueDate] = useState(addDays(iso(), 14));
   const [saved, setSaved] = useState(null);
   const [weekly, setWeekly] = useState(false);
+  const [sample, setSample] = useState(false);       // سامبل: من غير عميل وبسعر صفر
+  const [orderNotes, setOrderNotes] = useState('');   // ملاحظات الأوردر كله (تحضير / تسليم)
 
   const items = boxes.map((b) => ({ b, q: Number(qty[b.id]) || 0, note: notes[b.id] || '' })).filter((x) => x.q > 0);
   const subtotal = items.reduce((s, x) => s + x.q * Number(x.b.price), 0);
-  const discount = Math.min(subtotal, Math.max(0, discMode === 'pct' ? Math.round(subtotal * (Number(discVal) || 0)) / 100 : (Number(discVal) || 0)));
-  const total = Math.max(subtotal - discount, 0);
-  const dep = deferred ? Math.round(total * (Number(pct) || 0)) / 100 : total;
+  const discount = sample ? 0 : Math.min(subtotal, Math.max(0, discMode === 'pct' ? Math.round(subtotal * (Number(discVal) || 0)) / 100 : (Number(discVal) || 0)));
+  const total = sample ? 0 : Math.max(subtotal - discount, 0);
+  const dep = deferred && !sample ? Math.round(total * (Number(pct) || 0)) / 100 : total;
 
   const reset = () => {
     setC(blankCustomer()); setDeliveryDate(addDays(iso(), 2)); setQty({}); setNotes({});
     setDiscMode('amount'); setDiscVal(''); setMethod('cash'); setImmRef({ reference: '', cheque_type: '', cheque_due_date: '' });
-    setDeferred(false); setPct(50); setDueDate(addDays(iso(), 14)); setSaved(null);
+    setDeferred(false); setPct(50); setDueDate(addDays(iso(), 14)); setSaved(null); setSample(false); setOrderNotes('');
   };
 
   const save = async () => {
-    if (!c.customer_name.trim()) return act(async () => { throw new Error(t('اكتب اسم العميل')); });
+    if (!sample && !c.customer_name.trim()) return act(async () => { throw new Error(t('اكتب اسم العميل')); });
     if (!deliveryDate) return act(async () => { throw new Error(t('اختار تاريخ التسليم')); });
     if (items.length === 0) return act(async () => { throw new Error(t('اختار عدد بوكس واحد على الأقل')); });
     const ok = await act(async () => {
-      const customerId = await resolveCustomer(data, c);
+      const customerId = sample ? null : await resolveCustomer(data, c);   // السامبل مش بيعمل عميل
       const order = {
-        customer_id: customerId, customer_name: c.customer_name.trim(), company: c.company || '', customer_phone: c.phone.trim(),
+        is_sample: sample, customer_id: customerId, customer_name: c.customer_name.trim() || (sample ? 'سامبل' : ''), company: c.company || '', customer_phone: c.phone.trim(),
         receiver_name: '', receiver_phone: '', address: '', map_link: '',
         delivery_date: deliveryDate, delivery_time: '09:00', channel: 'مكالمة', source: settings.source_options?.[0] || '',
-        attributed_to: settings.attribution_options?.[0] || '', notes: '', discount, payment_method: method,
+        attributed_to: settings.attribution_options?.[0] || '', notes: orderNotes.trim(), discount, payment_method: method,
       };
-      const orderItems = items.map((x) => ({ box_id: x.b.id, box_name: x.b.name, qty: x.q, unit_price: x.b.price, notes: x.note || null }));
+      const orderItems = items.map((x) => ({ box_id: x.b.id, box_name: x.b.name, qty: x.q, unit_price: sample ? 0 : x.b.price, notes: x.note || null }));
       const id = await api.saveOrder(order, orderItems);
       const today = iso();
       if (dep > 0) await api.saveRow('payments', { order_id: id, amount: dep, method, paid_at: today, notes: deferred ? `عربون ${pct}%` : null, reference: immRef.reference || null, cheque_type: method === 'cheque' ? (immRef.cheque_type || 'cpc') : null, cheque_due_date: method === 'cheque' && immRef.cheque_type === 'pdc' ? immRef.cheque_due_date : null });
@@ -76,12 +78,15 @@ export default function QuickOrder() {
       <p className="muted small" style={{ marginTop: -8, marginBottom: 14 }}>{t('شاشة مختصرة لأخذ الأوردر وأنت على التليفون مع العميل — بعد الحفظ تقدر تفتح الأوردر وتزوّد فيه تفاصيل (عنوان، لينك خريطة...) من "الأوردرات".')}</p>
 
       {saved ? <div className="banner info" style={{ display: 'block' }}>✓ {t('الأوردر اتحفظ')} (#{saved ? data.orders.find((o) => o.id === saved)?.order_no : ''}).<div className="row" style={{ marginTop: 10 }}><button className="btn pri" onClick={reset}>+ {t('أوردر تاني')}</button></div></div> : <>
+        <label className="chk" style={{ marginBottom: 12 }}><input type="checkbox" checked={sample} onChange={(e) => setSample(e.target.checked)} /><span><b>{t('سامبل')}</b> — {t('من غير عميل وبسعر صفر، بيخصم من المخزون بس ومش بيدخل المبيعات')}</span></label>
         <div className="form">
-          <Field label={t('اسم العميل')} req><input value={c.customer_name} onChange={(e) => setC({ ...c, customer_name: e.target.value })} autoFocus /></Field>
+          <Field label={sample ? t('اسم المستلم (اختياري)') : t('اسم العميل')} req={!sample}><input value={c.customer_name} onChange={(e) => setC({ ...c, customer_name: e.target.value })} autoFocus /></Field>
+          {!sample && <>
           <Field label={t('التيتل / المسمى')}><input value={c.title} onChange={(e) => setC({ ...c, title: e.target.value })} /></Field>
           <Field label={t('رقم التليفون')}><input dir="ltr" value={c.phone} onChange={(e) => setC({ ...c, phone: e.target.value })} /></Field>
           <Field label={t('اسم الشركة')}><input value={c.company} onChange={(e) => setC({ ...c, company: e.target.value })} /></Field>
           <Field label={t('الإيميل (اختياري)')}><input dir="ltr" type="email" value={c.email} onChange={(e) => setC({ ...c, email: e.target.value })} /></Field>
+          </>}
           <Field label={t('تاريخ التسليم')} req><input type="date" value={deliveryDate} onChange={(e) => e.target.value && setDeliveryDate(e.target.value)} /></Field>
         </div>
 
@@ -96,6 +101,9 @@ export default function QuickOrder() {
           ))}
         </div>
 
+        <div className="form" style={{ marginTop: 14 }}><Field label={t('ملاحظات على الأوردر')} full><textarea value={orderNotes} onChange={(e) => setOrderNotes(e.target.value)} placeholder={t('أي تعليمات للتحضير أو التسليم…')} /></Field></div>
+
+        {!sample && <>
         <h3 style={{ margin: '18px 0 8px' }}>{t('الخصم')}</h3>
         <div className="form">
           <Field label={t('نوع الخصم')}>
@@ -120,9 +128,10 @@ export default function QuickOrder() {
           <Field label={t('ميعاد دفع الباقي')} req><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
           <div className="small muted" style={{ alignSelf: 'end' }}>{t('مقدّم')}: <b>{money(dep)}</b> · {t('باقي')}: <b>{money(total - dep)}</b> {lang === 'en' ? 'on' : 'يوم'} {dateShort(dueDate)}</div>
         </div>}
+        </>}
 
         <div className="row" style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
-          <div><span className="muted small">{t('الإجمالي')}</span> <b style={{ fontSize: 22 }}>{money(total)}</b> <span className="muted small">{settings.currency || 'درهم'}</span>{discount > 0 && <span className="muted small"> ({t('بعد خصم')} {money(discount)})</span>}</div>
+          <div><span className="muted small">{t('الإجمالي')}</span> <b style={{ fontSize: 22 }}>{money(total)}</b> <span className="muted small">{settings.currency || 'درهم'}</span>{sample && <span className="badge" style={{ marginInlineStart: 8 }}>{t('سامبل')}</span>}{discount > 0 && <span className="muted small"> ({t('بعد خصم')} {money(discount)})</span>}</div>
           <span className="sp" />
           <button className="btn pri lg" onClick={save}>{t('حفظ الأوردر')}</button>
         </div>

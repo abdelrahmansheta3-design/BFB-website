@@ -6,7 +6,7 @@ import { exportPdf, exportXlsx } from '../lib/exporter.js';
 export default function Reports() {
   const { data, settings, t } = useApp();
   const [month, setMonth] = useState('all');
-  const live = data.orders.filter((o) => o.status !== 'cancelled');
+  const live = data.orders.filter((o) => o.status !== 'cancelled' && !o.is_sample);   // السامبل مش مبيعات
   const scoped = live.filter((o) => month === 'all' || o.delivery_date.slice(0, 7) === month);
   const group = (key) => { const m = {}; scoped.forEach((o) => { const k = o[key] || 'غير محدد'; m[k] ??= { boxes: 0, orders: 0, revenue: 0 }; m[k].boxes += boxCount(o); m[k].orders++; m[k].revenue += Number(o.total); }); return Object.entries(m).sort((a, b) => b[1].revenue - a[1].revenue); };
   const totals = scoped.reduce((s, o) => ({ boxes: s.boxes + boxCount(o), rev: s.rev + Number(o.total), paid: s.paid + paidOf(data, o.id) }), { boxes: 0, rev: 0, paid: 0 });
@@ -26,7 +26,7 @@ export default function Reports() {
   const today = iso(); const daysLate = (d) => Math.round((new Date(today) - new Date(d)) / 864e5);
   const bucket = (d) => { const l = daysLate(d); return l <= 0 ? 0 : l <= 30 ? 1 : l <= 60 ? 2 : 3; };
   const BK = ['لسه ما حلش ميعاده', 'متأخر 1–30 يوم', 'متأخر 31–60 يوم', 'متأخر أكتر من 60 يوم'];
-  const recv = useMemo(() => data.orders.filter((o) => o.status !== 'cancelled').map((o) => {
+  const recv = useMemo(() => data.orders.filter((o) => o.status !== 'cancelled' && !o.is_sample).map((o) => {
     const rem = Math.max(Number(o.total) - paidOf(data, o.id), 0); const due = (data.dues || []).filter((d) => d.order_id === o.id && !d.paid).map((d) => d.due_date).sort()[0] || o.delivery_date;
     return { o, rem, due, c: data.customers?.find((x) => x.id === o.customer_id) };
   }).filter((x) => x.rem > 0.004), [data]);
