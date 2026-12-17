@@ -8,6 +8,7 @@ import { exportPdf, exportXlsx, printChequeDeposit } from '../lib/exporter.js';
 import { Badge, ChequeFields, Empty, Field, Modal } from '../ui.jsx';
 
 const METHODS = ['cash', 'transfer', 'cheque', 'card'];
+const VAT_RATE = 5;   // ضريبة القيمة المضافة في الإمارات
 const strip = (e) => { const { paid_amount, remaining, paid, created_at, ...row } = e; return row; };
 
 // ---------- اختيار البند: بحث + مجموعات + إضافة بند جديد ----------
@@ -85,8 +86,9 @@ function ExpenseForm({ e, preset, onClose }) {
     if (!(amount > 0)) return act(async () => { throw new Error(t('اكتب المبلغ')); });
     if (form === 'material' && f.material_id && !(qtyBase > 0)) return act(async () => { throw new Error(t('اكتب الكمية المشتراة')); });
     if (credit && !f.due_date) return act(async () => { throw new Error(t('حدد ميعاد دفع الباقي')); });
+    if ((Number(f.vat_amount) || 0) > amount + 0.004) return act(async () => { throw new Error(t('الضريبة أكبر من المبلغ')); });
     if (f.payment_method === 'cheque' && f.cheque_type === 'pdc' && !f.cheque_due_date) return act(async () => { throw new Error(t('حدد تاريخ استحقاق الشيك')); });
-    const row = { ...strip(f), category: cat.item, group_name: cat.group, kind: grp?.kind || 'opex', amount, supplier_id: f.supplier_id || null, order_id: f.order_id || null,
+    const row = { ...strip(f), vat_amount: Math.min(Math.max(Number(f.vat_amount) || 0, 0), amount), category: cat.item, group_name: cat.group, kind: grp?.kind || 'opex', amount, supplier_id: f.supplier_id || null, order_id: f.order_id || null,
       material_id: form === 'material' ? (f.material_id || null) : null, qty: form === 'material' && f.material_id ? (stockLocked ? e.qty : qtyBase) : null, due_date: credit ? f.due_date : null,
       cheque_type: f.payment_method === 'cheque' && f.cheque_type === 'pdc' ? 'pdc' : f.payment_method === 'cheque' ? 'cpc' : null, cheque_due_date: f.payment_method === 'cheque' && f.cheque_type === 'pdc' ? f.cheque_due_date : null };
     if (editing) {
@@ -122,6 +124,12 @@ function ExpenseForm({ e, preset, onClose }) {
 
         <Field label={form === 'material' && mat ? t('إجمالي السعر المدفوع (درهم)') : t('المبلغ (درهم)')} req><input type="number" inputMode="decimal" min="0" step="0.01" value={f.amount} disabled={stockLocked} onChange={set('amount')} style={{ fontSize: 18, fontWeight: 700 }} /></Field>
         <Field label={t('التاريخ')}><input type="date" value={f.expense_date} onChange={set('expense_date')} /></Field>
+        <Field label={t('منها ضريبة القيمة المضافة (VAT)')}>
+          <div className="row" style={{ flexWrap: 'nowrap' }}><input type="number" inputMode="decimal" min="0" step="0.01" value={f.vat_amount ?? ''} onChange={set('vat_amount')} placeholder="0" />
+            <button type="button" className="btn sm" onClick={() => setF({ ...f, vat_amount: amount > 0 ? String(Math.round(amount * VAT_RATE / (100 + VAT_RATE) * 100) / 100) : '' })}>{VAT_RATE}% {t('شامل')}</button>
+            <button type="button" className="btn sm ghost" onClick={() => setF({ ...f, vat_amount: '' })}>{t('من غير')}</button></div>
+          <span className="muted" style={{ fontSize: 12 }}>{t('الجزء اللي ضريبة من المبلغ ده (من الفاتورة الضريبية). بيتخصم من الضريبة المستحقة.')}</span>
+        </Field>
 
         {preview && <div className="full banner info" style={{ display: 'block', margin: 0 }}>
           <div>{t('سعر')} {bigMeta ? t(bigMeta[0]) : t(UNIT[mat.unit])}: <b>{money(preview.unit * (bigMeta ? 1000 : 1))}</b>{bigMeta && <> · {t('سعر')} {t(UNIT[mat.unit])}: <b>{num(preview.unit)}</b></>} — {t('متوسط التكلفة الجديد')}: <b>{money(preview.newAvg * (bigMeta ? 1000 : 1))}</b> <span className="muted">({t('كان')} {money(preview.prev * (bigMeta ? 1000 : 1))})</span></div>

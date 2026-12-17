@@ -20,6 +20,10 @@ const EN = {
   'سامبل': 'Sample', 'من غير عميل وبسعر صفر، بيخصم من المخزون بس ومش بيدخل المبيعات': 'no customer, price 0 — only deducts stock, not counted in sales',
   'اسم المستلم (اختياري)': 'Recipient name (optional)', 'ملاحظات على الأوردر': 'Order notes', 'أي تعليمات للتحضير أو التسليم…': 'Any prep or delivery instructions…',
   'منها تكلفة السامبل': 'of which sample cost',
+  'منها ضريبة القيمة المضافة (VAT)': 'Of which VAT', 'شامل': 'incl.', 'من غير': 'None', 'الضريبة أكبر من المبلغ': 'VAT is more than the amount',
+  'الجزء اللي ضريبة من المبلغ ده (من الفاتورة الضريبية). بيتخصم من الضريبة المستحقة.': 'The VAT part of this amount (from the tax invoice). It is deducted from VAT payable.',
+  'احسب ضريبة القيمة المضافة': 'Include VAT', 'ضريبة القيمة المضافة على المبيعات': 'VAT on sales', 'شامل في السعر': 'included in price',
+  'ضريبة المشتريات المستردة': 'Input VAT (recoverable)', 'صافي الضريبة المستحقة للهيئة': 'Net VAT payable to the authority',
   // صفحة الأوردرات
   'القادمة': 'Upcoming', 'السابقة': 'Past', 'كل الحالات': 'All statuses',
   'بحث بالاسم / الشركة / الرقم': 'Search by name / company / number', 'مفيش أوردرات': 'No orders',

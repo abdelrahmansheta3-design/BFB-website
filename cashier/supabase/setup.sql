@@ -670,6 +670,7 @@ begin
 end $$;
 
 -- ---- تسجيل مصروف (ولو خامة مربوطة بالمخزون: يزوّد المخزون ويحدّث متوسط التكلفة) ----
+alter table public.expenses add column if not exists vat_amount numeric(12,2) not null default 0 check (vat_amount >= 0);   -- VAT المسجّل على المشتريات (20261216_vat)
 create or replace function public.record_expense(p_expense jsonb, p_deposit numeric default 0, p_method text default null)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
@@ -682,12 +683,13 @@ begin
   if not public.is_admin() then raise exception 'not allowed'; end if;
   if v_amt is null or v_amt <= 0 then raise exception 'اكتب المبلغ'; end if;
   insert into expenses (expense_date, category, group_name, kind, description, amount, supplier_id, vehicle_id, order_id,
-                        material_id, qty, meta, payment_method, due_date, reference, notes, paid)
+                        material_id, qty, meta, payment_method, due_date, reference, notes, paid, vat_amount)
   values (v_date, p_expense->>'category', p_expense->>'group_name', coalesce(nullif(p_expense->>'kind',''),'opex'),
           p_expense->>'description', v_amt, nullif(p_expense->>'supplier_id','')::uuid, nullif(p_expense->>'vehicle_id','')::uuid,
           nullif(p_expense->>'order_id','')::uuid, v_mat, v_qty, coalesce(p_expense->'meta','{}'::jsonb),
           coalesce(p_expense->>'payment_method','cash'), nullif(p_expense->>'due_date','')::date,
-          p_expense->>'reference', p_expense->>'notes', false)
+          p_expense->>'reference', p_expense->>'notes', false,
+          least(greatest(coalesce(nullif(p_expense->>'vat_amount','')::numeric, 0), 0), v_amt))
   returning id into v_id;
 
   v_pay := case when v_credit then least(greatest(coalesce(p_deposit,0),0), v_amt) else v_amt end;

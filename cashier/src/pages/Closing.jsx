@@ -20,6 +20,7 @@ export default function Closing() {
   const [offCats, setOffCats] = useState([]); const [offSup, setOffSup] = useState([]); const [offVeh, setOffVeh] = useState([]);
   const [salaries, setSalaries] = useState(true); const [comm, setComm] = useState(true);
   const [capOn, setCapOn] = useState([]); const [openZero, setOpenZero] = useState(false);
+  const [vatOn, setVatOn] = useState(true);   // ضريبة القيمة المضافة: السعر شامل الضريبة
   const toggle = (arr, set, v) => set(arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
   const orderScope = scope === 'orders'; const monthScope = scope === 'month';
   const inPeriod = (d) => scope === 'all' || (monthScope ? d.slice(0, 7) === month : d >= from && d <= to);
@@ -81,13 +82,18 @@ export default function Closing() {
 
   const opexLines = [...Object.entries(byCat(chosen)), ...(salaryCost > 0 ? [['مرتبات الموظفين (الموارد البشرية)', salaryCost]] : []), ...(commCost > 0 ? [[`عمولة ${settings.commission_person || ''}`, commCost]] : [])].filter(([, v]) => v > 0);
   const opex = opexLines.reduce((s, [, v]) => s + v, 0); const capital = capChosen.reduce((s, x) => s + Number(x.amount), 0);
-  const net = gross - opex - capital; const win = net >= 0;
+  // ---------- ضريبة القيمة المضافة (الأسعار والمشتريات شاملة الضريبة) ----------
+  const vatRate = Number(settings.vat_rate ?? 5);
+  const vatOut = vatOn ? Math.round(S.revenue * vatRate / (100 + vatRate) * 100) / 100 : 0;   // محصّلة من العملاء (السامبل خارجها)
+  const vatIn = vatOn ? data.expenses.filter((x) => (orderScope ? picked.includes(x.order_id) : inPeriod(x.expense_date))).reduce((s, x) => s + Number(x.vat_amount || 0), 0) : 0;   // مدفوعة على المشتريات (تتسترد)
+  const vatDue = vatOut - vatIn;
+  const net = gross - opex - capital - vatDue; const win = net >= 0;
 
   // ---------- تصدير ----------
   const summary = [['البند', 'المبلغ (درهم)'],
     ['إجمالي المبيعات المسلّمة (قبل الخصم)', r2(S.gross)], ['الخصومات', -r2(S.disc)], ['الإيراد (بعد الخصم)', r2(S.revenue)],
     ...(countMode ? [['مخزون أول الشهر (جرد)', r2(opening)], ['+ مشتريات الشهر (بضاعة)', r2(purchases)], ['− مخزون آخر الشهر (جرد)', -r2(closing)], ['تكلفة البضاعة المباعة COGS (بالجرد)', -r2(cogs)], ['استهلاك الوصفات (للمقارنة)', r2(consumption.total)], ['هالك / فرق جرد', r2(shrink)]] : [['تكلفة البضاعة المباعة (بالاستهلاك — تقديري)', -r2(cogs)]]),
-    ['مجمل الربح', r2(gross)], ...opexLines.map(([k, v]) => ['مصروف: ' + k, -r2(v)]), ['إجمالي مصاريف التشغيل', -r2(opex)], ...(capital ? [['أصول مختارة (شراء)', -r2(capital)]] : []), ['صافي الربح', r2(net)], ['عدد البوكسات', S.boxes], ['ربح البوكس الواحد', S.boxes ? r2(net / S.boxes) : 0]];
+    ['مجمل الربح', r2(gross)], ...opexLines.map(([k, v]) => ['مصروف: ' + k, -r2(v)]), ['إجمالي مصاريف التشغيل', -r2(opex)], ...(capital ? [['أصول مختارة (شراء)', -r2(capital)]] : []), ...(vatOn ? [['ضريبة القيمة المضافة المحصّلة على المبيعات', -r2(vatOut)], ['ضريبة المشتريات المستردة', r2(vatIn)], ['صافي الضريبة المستحقة للهيئة', r2(vatDue)]] : []), ['صافي الربح', r2(net)], ['عدد البوكسات', S.boxes], ['ربح البوكس الواحد', S.boxes ? r2(net / S.boxes) : 0]];
   const keyRows = summary.map((r, i) => (['الإيراد (بعد الخصم)', 'مجمل الربح', 'إجمالي مصاريف التشغيل', 'صافي الربح'].includes(r[0]) ? i : -1)).filter((i) => i > 0);
   const ordRows = [['#', 'التسليم', 'العميل', 'بوكسات', 'قبل الخصم', 'خصم', 'الصافي', 'باسم'], ...orders.map((o) => [o.order_no, o.delivery_date, o.company || o.customer_name, boxCount(o), Number(o.subtotal), Number(o.discount), Number(o.total), o.attributed_to || ''])];
   const expRows = (list) => [['التاريخ', 'البند', 'البيان', 'المورد', 'المبلغ'], ...list.map((x) => [x.expense_date, x.category, x.description || '', data.suppliers.find((s) => s.id === x.supplier_id)?.name || '', Number(x.amount)])];
@@ -142,6 +148,7 @@ export default function Closing() {
             <div className="row small" style={{ margin: '12px 0 4px' }}><b>{t('من مصادر تانية')}</b></div>
             <Check on={salaries} set={setSalaries} label={t('مرتبات الموظفين (من الموارد البشرية)')} right={orderScope ? '—' : money(salaryCost)} />
             <Check on={comm} set={setComm} label={`${t('عمولة')} ${settings.commission_person || ''}`} right={orderScope ? '—' : money(commCost)} />
+            <Check on={vatOn} set={setVatOn} label={`${t('احسب ضريبة القيمة المضافة')} (${vatRate}%)`} right={money(vatDue)} />
             {orderScope && <p className="muted small">{t('المرتبات والعمولة مش متاحة في وضع "أوردرات محددة"، والمصاريف هنا هي المربوطة بالأوردرات دي بس.')}</p>}
             <p className="muted small" style={{ marginTop: 6 }}>{t('المصاريف بتتحسب بتاريخ المصروف حتى لو لسه آجل.')}</p>
           </div>
@@ -168,6 +175,11 @@ export default function Closing() {
               {opexLines.map(([k, v]) => <tr key={k}><td className="muted">− {t(k)}</td><td className="num bad-t">{money(v)}</td></tr>)}
               <tr><td><b>{t('إجمالي مصاريف التشغيل')}</b></td><td className="num b bad-t">{money(opex)}</td></tr>
               {capital > 0 && <tr><td className="muted">− {t('أصول مختارة')}</td><td className="num bad-t">{money(capital)}</td></tr>}
+              {vatOn && <>
+                <tr><td className="muted">− {t('ضريبة القيمة المضافة على المبيعات')} <span className="muted small">({vatRate}% {t('شامل في السعر')})</span></td><td className="num bad-t">{money(vatOut)}</td></tr>
+                <tr><td className="muted">+ {t('ضريبة المشتريات المستردة')}</td><td className="num ok-t">{money(vatIn)}</td></tr>
+                <tr><td><b>{t('صافي الضريبة المستحقة للهيئة')}</b></td><td className="num b">{money(vatDue)}</td></tr>
+              </>}
               <tr className="hl"><td><b>{t('صافي الربح')}</b></td><td className={'num b ' + (win ? 'ok-t' : 'bad-t')}>{money(net)}</td></tr>
             </tbody></table>
             <div className="grid g2" style={{ marginTop: 12, gap: 8 }}>
