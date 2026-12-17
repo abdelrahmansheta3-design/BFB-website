@@ -233,7 +233,9 @@ legend{font-size:14.5px;font-weight:500;color:var(--navy);margin-bottom:8px}
 .hero{position:relative;min-height:min(86vh,820px);display:flex;align-items:center;overflow:hidden;background:#C9AE98}
 .hero-pic{position:absolute;inset:0}
 .hero-pic img{width:100%;height:100%;object-fit:cover;object-position:78% 60%}
-.hero-pic::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(250,247,242,.72) 0%,rgba(250,247,242,.45) 26%,rgba(250,247,242,0) 46%)}
+.hero-pic::after{content:"";position:absolute;inset:0;background:
+  linear-gradient(90deg,rgba(250,247,242,.72) 0%,rgba(250,247,242,.45) 26%,rgba(250,247,242,0) 46%),
+  linear-gradient(180deg,rgba(250,247,242,0) 80%,rgba(250,247,242,1) 100%)}
 .hero-in{position:relative;width:100%;padding-block:clamp(56px,9vh,96px);display:flex;justify-content:flex-start}
 html[dir=rtl] .hero-in{justify-content:flex-end}
 .hero-txt{max-width:500px}
@@ -247,6 +249,7 @@ html[lang=ar] .hero-lead{line-height:1.9}
 .eta:empty{display:none}
 
 /* the morning timeline */
+.day{padding-top:clamp(28px,4vw,48px)}
 .day .sec-head{margin-bottom:clamp(16px,2vw,24px)}
 .tl{list-style:none}
 .tl-step{display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr);gap:clamp(24px,4vw,64px);padding:clamp(40px,5vw,64px) 0;border-top:1px solid var(--sand)}

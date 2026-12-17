@@ -1,10 +1,10 @@
 {
   "hero": {
     "image": "/images/hero-box-1672.webp",
-    "title_en": "Your day starts with us.",
-    "title_ar": "يومك يبدأ معنا.",
-    "lead_en": "Breakfast boxes for your meetings in Dubai, delivered before you arrive.",
-    "lead_ar": "بوكسات فطور لاجتماعاتك في دبي، تصل قبل وصولك."
+    "title_en": "Open the meeting with attention, not small talk.",
+    "title_ar": "افتح الاجتماع بانتباه، مش بمجاملة.",
+    "lead_en": "A personal breakfast box for every person on the developer's team, each with a QR code that plays your project's film before you even speak.",
+    "lead_ar": "بوكس فطور شخصي لكل عضو في فريق المطوّر، وفيه QR Code يشغّل فيديو مشروعك قبل ما تتكلم."
   },
   "boxes": [
     {
