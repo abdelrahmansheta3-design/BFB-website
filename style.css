@@ -248,6 +248,16 @@ html[lang=ar] .hero-lead{line-height:1.9}
 .hero .eta{color:var(--navy)}
 .eta:empty{display:none}
 
+/* why: the problem, before the mechanism */
+.why{background:var(--sand-soft)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,40px);margin-top:clamp(28px,4vw,40px)}
+.stat{border-top:1px solid var(--navy);padding-top:18px}
+.stat-n{display:block;font-weight:300;font-size:clamp(40px,5vw,56px);line-height:1;letter-spacing:-.02em;color:var(--orange-d);font-variant-numeric:tabular-nums}
+.stat-k{display:block;margin-top:10px;font-size:15.5px;line-height:1.55;color:var(--ink)}
+html[lang=ar] .stat-k{line-height:1.8}
+.why-bridge{margin-top:clamp(28px,4vw,40px);font-size:18px;font-weight:500;color:var(--navy)}
+@media (max-width:860px){.stats{grid-template-columns:1fr;gap:20px}}
+
 /* the morning timeline */
 .day{padding-top:clamp(28px,4vw,48px)}
 .day .sec-head{margin-bottom:clamp(16px,2vw,24px)}
