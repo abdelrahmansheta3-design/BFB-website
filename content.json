@@ -1,10 +1,10 @@
 {
   "hero": {
-    "image": "/images/hero-box-1672.webp",
+    "image": "/images/hero-box-m.webp",
     "title_en": "Open the meeting with attention, not small talk.",
     "title_ar": "افتح الاجتماع بانتباه، مش بمجاملة.",
-    "lead_en": "A personal breakfast box for every person on the developer's team, each with a QR code that plays your project's film before you even speak.",
-    "lead_ar": "بوكس فطور شخصي لكل عضو في فريق المطوّر، وفيه QR Code يشغّل فيديو مشروعك قبل ما تتكلم."
+    "lead_en": "A personal breakfast box for everyone on the developer's team, with a card in your project's name and a QR code that plays your project film before you even speak.",
+    "lead_ar": "بوكس فطور شخصي لكل فرد في فريق المطوّر، وفيه كارت باسم مشروعك وQR بيشغّل فيلم المشروع قبل ما تتكلم."
   },
   "boxes": [
     {
@@ -95,6 +95,6 @@
     "phone": "+971 50 488 1263",
     "email": "customercare@bfb-meals.com",
     "hours_en": "Monday to Saturday, 6 am to 3 pm · Al Quoz, Dubai",
-    "hours_ar": "من الاثنين إلى السبت، 6 صباحًا حتى 3 عصرًا · القوز، دبي"
+    "hours_ar": "من الاتنين للسبت، من ٦ الصبح لـ ٣ العصر · القوز، دبي"
   }
 }
