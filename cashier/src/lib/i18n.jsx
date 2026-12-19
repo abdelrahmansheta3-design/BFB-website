@@ -24,6 +24,10 @@ const EN = {
   'الجزء اللي ضريبة من المبلغ ده (من الفاتورة الضريبية). بيتخصم من الضريبة المستحقة.': 'The VAT part of this amount (from the tax invoice). It is deducted from VAT payable.',
   'احسب ضريبة القيمة المضافة': 'Include VAT', 'ضريبة القيمة المضافة على المبيعات': 'VAT on sales', 'شامل في السعر': 'included in price',
   'ضريبة المشتريات المستردة': 'Input VAT (recoverable)', 'صافي الضريبة المستحقة للهيئة': 'Net VAT payable to the authority',
+  'كلمة المرور': 'Password', 'الدخول بكود على الإيميل': 'Sign in with an email code', 'الدخول بكلمة المرور': 'Sign in with a password',
+  'كلمة مرور الدخول': 'Login password', 'كلمة المرور الجديدة (8 حروف أو أرقام على الأقل)': 'New password (at least 8 characters)', 'اقترح كلمة مرور': 'Suggest a password', 'تم': 'Done',
+  'قول لصاحب الحساب كلمة المرور بنفسك. بتتخزّن مشفّرة ومش بتظهر تاني بعد الحفظ، وتقدر تغيّرها في أي وقت من هنا.': 'Tell the account owner the password yourself. It is stored encrypted, is not shown again after saving, and you can change it here any time.',
+  'اتحفظت. كلمة المرور': 'Saved. Password',
   // صفحة الأوردرات
   'القادمة': 'Upcoming', 'السابقة': 'Past', 'كل الحالات': 'All statuses',
   'بحث بالاسم / الشركة / الرقم': 'Search by name / company / number', 'مفيش أوردرات': 'No orders',

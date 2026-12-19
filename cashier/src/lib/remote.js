@@ -19,6 +19,14 @@ async function checkDevice() {
   if (error) throw new Error(error.message);
   return data;
 }
+// بعد أي طريقة دخول: الحساب لازم يكون مدعو ومفعّل، والجهاز معتمد
+async function finishLogin() {
+  const p = await profile();
+  if (!p || p.role === 'pending') { await supabase.auth.signOut(); throw new Error('الإيميل ده مش مدعو للنظام — اطلب من المالك أو المدير يضيفك'); }
+  const dv = await checkDevice();
+  if (dv.status !== 'approved') { await supabase.auth.signOut(); clearLogin(); throw new Error(deviceMessage(dv)); }
+  markLogin(); await supabase.rpc('touch_login'); await supabase.rpc('log_event', { p_action: 'login' }); return p;
+}
 const MSG_SENT = 'لو الإيميل ده مسموح عندنا هيوصله كود من ٦ أرقام خلال دقيقة.';
 export const remote = {
   mode: 'live',
@@ -45,12 +53,16 @@ export const remote = {
   async verifyCode(email, code) {
     const { error } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: String(code).trim(), type: 'email' });
     if (error) throw new Error('الكود غلط أو انتهت صلاحيته');
-    const p = await profile();
-    if (!p || p.role === 'pending') { await supabase.auth.signOut(); throw new Error('الإيميل ده مش مدعو للنظام — اطلب من المالك أو المدير يضيفك'); }
-    const dv = await checkDevice();
-    if (dv.status !== 'approved') { await supabase.auth.signOut(); clearLogin(); throw new Error(deviceMessage(dv)); }
-    markLogin(); await supabase.rpc('touch_login'); await supabase.rpc('log_event', { p_action: 'login' }); return p;
+    return finishLogin();
   },
+  // دخول بإيميل + كلمة مرور (المالك/المدير بيحدد كلمة المرور من صفحة الفريق) — من غير إيميل كود
+  async signInPassword(email, password) {
+    await initDevice();
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: String(password) });
+    if (error) throw new Error(/rate|seconds|limit/i.test(error.message) ? 'محاولات كتير — استنى دقيقة وجرّب تاني' : 'الإيميل أو كلمة المرور غلط');
+    return finishLogin();
+  },
+  async setStaffPassword(email, password) { return ok(await supabase.rpc('set_staff_password', { p_email: email, p_password: password })); },
   async signOut() { try { await supabase.rpc('log_event', { p_action: 'logout' }); } catch { /* */ } clearLogin(); await supabase.auth.signOut(); },
   async load() {
     const p = await profile(); const admin = isAdminRole(p?.role); const acct = p?.role === 'accountant'; const fin = admin || acct;

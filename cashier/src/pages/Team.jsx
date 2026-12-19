@@ -22,6 +22,29 @@ function Invite({ onClose }) {
   );
 }
 
+const PW_CHARS = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // من غير حروف متشابهة (l/1 وO/0)
+const genPw = () => { const a = new Uint32Array(10); crypto.getRandomValues(a); return Array.from(a, (n) => PW_CHARS[n % PW_CHARS.length]).join(''); };
+
+// تعيين/تغيير كلمة مرور دخول لمستخدم (بيتخزّن مشفّر، ومش بيتعرض تاني بعد الحفظ)
+function Password({ email, name, onClose }) {
+  const { act, t } = useApp(); const [pw, setPw] = useState(''); const [done, setDone] = useState(false);
+  return (
+    <Modal title={t('كلمة مرور الدخول')} onClose={onClose}>
+      <p className="muted small">{name} · <span dir="ltr">{email}</span></p>
+      <div className="form">
+        <Field label={t('كلمة المرور الجديدة (8 حروف أو أرقام على الأقل)')} full><input dir="ltr" autoFocus autoComplete="off" value={pw} onChange={(e) => { setPw(e.target.value); setDone(false); }} /></Field>
+      </div>
+      <div className="row" style={{ marginTop: 8 }}><button type="button" className="btn sm" onClick={() => { setPw(genPw()); setDone(false); }}>{t('اقترح كلمة مرور')}</button></div>
+      <p className="muted small" style={{ marginTop: 10 }}>{t('قول لصاحب الحساب كلمة المرور بنفسك. بتتخزّن مشفّرة ومش بتظهر تاني بعد الحفظ، وتقدر تغيّرها في أي وقت من هنا.')}</p>
+      {done && <div className="banner info" style={{ display: 'block' }}>✓ {t('اتحفظت. كلمة المرور')}: <b dir="ltr">{pw}</b></div>}
+      <div className="row" style={{ marginTop: 14 }}><span className="sp" />
+        {done ? <button className="btn pri lg" onClick={onClose}>{t('تم')}</button>
+          : <button className="btn pri lg" disabled={pw.length < 8} onClick={async () => { if (await act(() => api.setStaffPassword(email, pw), 'اتحفظت ✓')) setDone(true); }}>{t('حفظ')}</button>}
+      </div>
+    </Modal>
+  );
+}
+
 const DEV = { approved: ['معتمد', 'ok'], pending: ['بيستنى موافقة', 'warn'], revoked: ['اتلغى', 'gray'] };
 
 // الأمان: الأجهزة المعتمدة + الحد الأقصى + IP ثابت اختياري
@@ -49,7 +72,7 @@ function Security({ p, onClose }) {
 }
 
 export default function Team() {
-  const { data, act, user, settings, t } = useApp(); const [add, setAdd] = useState(false); const [sec, setSec] = useState(null);
+  const { data, act, user, settings, t } = useApp(); const [add, setAdd] = useState(false); const [sec, setSec] = useState(null); const [pwFor, setPwFor] = useState(null);
   const pendingDev = (data.user_devices || []).filter((d) => d.status === 'pending');
   const nameOf = (id) => data.profiles.find((x) => x.id === id)?.full_name;
   const pending = (data.staff_invites || []).filter((i) => !i.accepted_at);
@@ -69,12 +92,13 @@ export default function Team() {
               {Object.entries(ROLE).filter(([k]) => k !== 'owner' || user.role === 'owner' || p.role === 'owner').map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}</select></td>
             <td className="small">{(data.user_devices || []).filter((d) => d.user_id === p.id && d.status === 'approved').length}/{p.max_devices || 1}{(data.user_devices || []).some((d) => d.user_id === p.id && d.status === 'pending') && <> <Badge kind="warn">{t('طلب جديد')}</Badge></>}{p.allowed_ip && <div className="muted" dir="ltr" style={{ textAlign: 'start' }}>IP {p.allowed_ip}</div>}</td>
             <td>{p.role === 'pending' ? <Badge kind="warn">{t('معلّق')}</Badge> : p.active ? <Badge kind="ok">{t('شغّال')}</Badge> : <Badge kind="gray">{t('موقوف')}</Badge>}</td>
-            <td><div className="row" style={{ justifyContent: 'flex-end' }}>{(p.role !== 'owner' || user.role === 'owner') && <button className="btn sm" onClick={() => setSec(p)}>{t('الأمان والأجهزة')}</button>}{!lockRole && <button className="btn sm" onClick={() => act(() => api.updateProfile(p.id, { active: !p.active }), 'تم ✓')}>{p.active ? t('إيقاف') : t('تفعيل')}</button>}</div></td></tr>); })}
+            <td><div className="row" style={{ justifyContent: 'flex-end' }}>{(p.role !== 'owner' || user.role === 'owner') && p.email && <button className="btn sm" onClick={() => setPwFor({ email: p.email, name: p.full_name })}>{t('كلمة المرور')}</button>}{(p.role !== 'owner' || user.role === 'owner') && <button className="btn sm" onClick={() => setSec(p)}>{t('الأمان والأجهزة')}</button>}{!lockRole && <button className="btn sm" onClick={() => act(() => api.updateProfile(p.id, { active: !p.active }), 'تم ✓')}>{p.active ? t('إيقاف') : t('تفعيل')}</button>}</div></td></tr>); })}
       </tbody></table></div>
       {pending.length > 0 && <div className="card tw"><h3>{t('دعوات لسه ما دخلتش')}</h3><table><tbody>
-        {pending.map((i) => <tr key={i.email}><td dir="ltr" style={{ textAlign: 'start' }}>{i.email}</td><td>{i.full_name}</td><td><Badge kind="warn">{t(ROLE[i.role])}</Badge></td><td className="muted small">{i.created_at && dateShort(i.created_at.slice(0, 10))}</td><td><button className="btn sm ghost bad" onClick={() => act(() => api.cancelInvite(i.email), 'اتلغت الدعوة')}>{t('ألغِ')}</button></td></tr>)}
+        {pending.map((i) => <tr key={i.email}><td dir="ltr" style={{ textAlign: 'start' }}>{i.email}</td><td>{i.full_name}</td><td><Badge kind="warn">{t(ROLE[i.role])}</Badge></td><td className="muted small">{i.created_at && dateShort(i.created_at.slice(0, 10))}</td><td><div className="row" style={{ justifyContent: 'flex-end' }}>{(i.role !== 'owner' || user.role === 'owner') && <button className="btn sm" onClick={() => setPwFor({ email: i.email, name: i.full_name })}>{t('كلمة المرور')}</button>}<button className="btn sm ghost bad" onClick={() => act(() => api.cancelInvite(i.email), 'اتلغت الدعوة')}>{t('ألغِ')}</button></div></td></tr>)}
       </tbody></table></div>}
       {add && <Invite onClose={() => setAdd(false)} />}
+      {pwFor && <Password {...pwFor} onClose={() => setPwFor(null)} />}
       {sec && <Security p={data.profiles.find((x) => x.id === sec.id) || sec} onClose={() => setSec(null)} />}
     </>
   );

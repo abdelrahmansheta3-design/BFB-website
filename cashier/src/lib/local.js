@@ -94,6 +94,15 @@ export const local = {
     const code = String(Math.floor(100000 + Math.random() * 900000)); otp = { email: e, code, at: Date.now(), tries: 0 };
     return { sent: true, demoCode: code, message: 'وضع التجربة: الكود ظاهر تحت بدل ما يوصل على الإيميل.' };
   },
+  // وضع التجربة: أي مستخدم تجريبي بكلمة المرور demo1234
+  async signInPassword(email, password) {
+    const e = email.trim().toLowerCase(); const d = load(); const bad = 'الإيميل أو كلمة المرور غلط';
+    const p = d.profiles.find((x) => x.email === e); if (!p || password !== 'demo1234') throw new Error(bad);
+    if (!p.active) throw new Error('الحساب موقوف');
+    const dv = await registerDevice(p); if (dv.status !== 'approved') throw new Error(deviceMessage(dv));
+    ls.set(SES, p.id); markLogin(); log('login'); save(); return strip(p);
+  },
+  async setStaffPassword() { throw new Error('مش متاح في وضع التجربة'); },
   async verifyCode(email, code) {
     const e = email.trim().toLowerCase(); const d = load();
     if (!otp || otp.email !== e) throw new Error('اطلب كود الأول');
