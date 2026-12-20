@@ -50,7 +50,7 @@ function applyLang(l) {
   $('#burger').setAttribute('aria-label', t('burger'));
   $('#waLink').href = 'https://wa.me/' + WA + '?text=' + encodeURIComponent(t('wa.hello'));
   renderProducts(); renderQtyRows(); renderTimes(); onType(false); update(); renderEta();
-  setTeam(team, false); renderChips(); paintChips(); paintSum(); paintDone();
+  setTeam(team); renderChips(); paintChips(); paintSum(); paintDone();
   try { localStorage.setItem('bfb-lang', l); } catch (e) {}
 }
 
@@ -67,13 +67,13 @@ function renderProducts() {
   const open = $$('#products details[open]').map(d => d.dataset.id);
   $('#products').innerHTML = BOXES.map(b => {
     const c = b[lang];
-    return `<article class="prod" id="p-${b.id}">
-      <div class="ph"><img src="${b.image ? esc(b.image) : `images/${b.img}-560.webp`}" ${b.image ? '' : `srcset="images/${b.img}-560.webp 560w, images/${b.img}-900.webp 900w"`} sizes="(max-width: 620px) 90vw, 360px" width="560" height="490" alt="${esc(c.name + ', ' + c.type)}" loading="lazy"><span class="kcal"><span dir="ltr">${num(b.kcal)}</span> ${esc(t('card.kcal'))}</span><span class="ok" aria-hidden="true">✓</span></div>
+    return `<article class="card" id="p-${b.id}">
+      <div class="ph"><img src="${b.image ? esc(b.image) : `images/${b.img}-560.webp`}" ${b.image ? '' : `srcset="images/${b.img}-560.webp 560w, images/${b.img}-900.webp 900w"`} sizes="(max-width: 620px) 90vw, 380px" width="560" height="490" alt="${esc(c.name + ', ' + c.type)}" loading="lazy"><span class="ok" aria-hidden="true">✓</span></div>
       <div class="bd">
         <span class="type">${esc(c.type)}</span>
         <h3>${esc(c.name)}</h3>
         <p class="desc">${esc(c.desc)}</p>
-        <div class="meta"><span class="price">${esc(aed(b.price))} <small>${esc(t('card.perBox'))}</small></span></div>
+        <div class="row"><span class="price">${esc(aed(b.price))} <small>${esc(t('card.perBox'))}</small></span><span class="kcal"><span dir="ltr">${num(b.kcal)}</span> ${esc(t('card.kcal'))}</span></div>
         <details data-id="${b.id}"${open.includes(b.id) ? ' open' : ''}><summary>${esc(t('card.ing'))}</summary>
           <ul>${c.ing.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="p-label">${esc(t('card.label'))}</p></details>
         <div class="act" data-act="${b.id}"></div>
@@ -262,9 +262,9 @@ addEventListener('scroll', () => $('#hdr').classList.toggle('sc', scrollY > 8), 
 $$('canvas.qr').forEach(c => {
   const n = 25, s = c.width / n, x = c.getContext('2d'); let seed = 11;
   const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#1F2A44';
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#1E3A2F';
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const fin = (i < 8 && j < 8) || (i > n - 9 && j < 8) || (i < 8 && j > n - 9); if (!fin && r() > .5) x.fillRect(i * s, j * s, s + .5, s + .5); }
-  const fd = (a, b) => { x.fillStyle = '#1F2A44'; x.fillRect(a*s, b*s, 7*s, 7*s); x.fillStyle = '#fff'; x.fillRect((a+1)*s, (b+1)*s, 5*s, 5*s); x.fillStyle = '#E35D0B'; x.fillRect((a+2)*s, (b+2)*s, 3*s, 3*s); };
+  const fd = (a, b) => { x.fillStyle = '#1E3A2F'; x.fillRect(a*s, b*s, 7*s, 7*s); x.fillStyle = '#fff'; x.fillRect((a+1)*s, (b+1)*s, 5*s, 5*s); x.fillStyle = '#E35D0B'; x.fillRect((a+2)*s, (b+2)*s, 3*s, 3*s); };
   fd(0, 0); fd(n - 7, 0); fd(0, n - 7);
 });
 
@@ -277,18 +277,16 @@ film.addEventListener('pause', () => screen.classList.remove('playing'));
 film.addEventListener('timeupdate', () => { if (film.duration) $('.bar i').style.width = (film.currentTime / film.duration * 100) + '%'; });
 
 // ---- Team-size calculator: one box per person, priced on the first box ----
-let team = 20; const TEAM_MAX = 50;
-function setTeam(n, animate) {
-  n = Math.max(1, Math.min(TEAM_MAX, n)); const st = $('#stack'), cur = st.children.length;
-  if (n > cur) for (let i = cur; i < n; i++) { const b = document.createElement('span'); b.className = 'mb' + (animate ? ' drop-in' : ''); if (animate) b.style.animationDelay = ((i - cur) * .04) + 's'; st.append(b); }
-  else for (let i = cur - 1; i >= n; i--) st.children[i].remove();
-  team = n; const base = BOXES[0];
+let team = 20; const range = $('#tRange'), TMIN = +range.min, TMAX = +range.max;
+function setTeam(n) {
+  n = Math.max(TMIN, Math.min(TMAX, Math.round(n))); team = n;
+  range.value = n; range.style.setProperty('--p', ((n - TMIN) / (TMAX - TMIN) * 100) + '%');
+  const base = BOXES[0];
   $('#tNum').textContent = n;
   $('#tTotal').innerHTML = tf('calc.total', { n, p: esc(aed(n * base.price)) });
   $('#tNote').textContent = tf('calc.note', { type: base[lang].type, price: aed(base.price) });
 }
-$('#tPlus').addEventListener('click', () => setTeam(team + 1, true));
-$('#tMinus').addEventListener('click', () => setTeam(team - 1, true));
+range.addEventListener('input', () => setTeam(Number(range.value)));
 $('#tGo').addEventListener('click', () => { addLine(tf('calc.msg', { n: team })); track('team_size_quote', { team }); focusForm(); });
 
 // ---- Build your box: every choice drops into its place. Drawings stand in until the real food photos. ----
@@ -403,7 +401,7 @@ function applyContent(c) {
   if (h.title_ar) T.ar['hero.title'] = h.title_ar;
   if (h.lead_en) T.en['hero.lead'] = h.lead_en;
   if (h.lead_ar) T.ar['hero.lead'] = h.lead_ar;
-  if (h.image) { const img = $('#heroImg'), u = rel(h.image); if (img && !img.getAttribute('src').endsWith(u)) img.src = u; }
+  if (h.image) { const img = $('#heroImg'), u = rel(h.image); if (img && !img.getAttribute('src').endsWith(u)) { img.removeAttribute('srcset'); img.src = u; } }
   const k = c.contact || {};
   if (k.whatsapp) { WA = String(k.whatsapp).replace(/\D/g, ''); $$('a[href*="wa.me/"]').forEach(a => { a.href = a.href.replace(/wa\.me\/\d+/, 'wa.me/' + WA); }); }
   if (k.phone) { const tel = 'tel:' + k.phone.replace(/[^+\d]/g, ''); $$('a[href^="tel:"]').forEach(a => { a.href = tel; a.textContent = k.phone; }); $$('#waLink em').forEach(e => { e.textContent = k.phone; }); }
@@ -413,6 +411,22 @@ function applyContent(c) {
   applyLang(lang);
 }
 fetch('content.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(c => { if (c) applyContent(c); }).catch(() => {});
+
+// ---- Sections below the first screen rise in as they enter; anything already on screen stays put. ----
+if (!still && 'IntersectionObserver' in window) {
+  const countUp = b => { const end = parseInt(b.textContent, 10), t0 = performance.now();
+    const tick = now => { const k = Math.min(1, (now - t0) / 1200); b.textContent = Math.round(end * (1 - Math.pow(1 - k, 3))) + '%'; if (k < 1) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick); };
+  ['.stats .stat', '.steps4 .step', '#products .card', '.order-line .ol'].forEach(sel => $$(sel).forEach((el, i) => el.style.setProperty('--rd', (i * .09) + 's')));
+  const io = new IntersectionObserver(es => es.forEach(x => {
+    if (!x.isIntersecting) return;
+    x.target.classList.add('in'); io.unobserve(x.target);
+    const b = x.target.matches('.stat') && x.target.querySelector('b'); if (b) countUp(b);
+  }), { rootMargin: '0px 0px -8% 0px' });
+  $$('.head, .stat, .bridge, .step, #products .card, .calc, .builder, .ol, .panel, .enq').forEach(el => {
+    if (el.getBoundingClientRect().top > innerHeight) { el.classList.add('js-rv'); io.observe(el); }
+  });
+}
 
 $('#langBtn').onclick = () => applyLang(lang === 'ar' ? 'en' : 'ar');
 $('#yr').textContent = new Date().getFullYear();

@@ -1,10 +1,10 @@
 {
   "hero": {
-    "image": "/images/hero-box-m.webp",
+    "image": "/images/hero-box-1672.webp",
     "title_en": "Open the meeting with attention, not small talk.",
     "title_ar": "افتح الاجتماع بانتباه، مش بمجاملة.",
-    "lead_en": "A personal breakfast box for everyone on the developer's team, with a card in your project's name and a QR code that plays your project film before you even speak.",
-    "lead_ar": "بوكس فطور شخصي لكل فرد في فريق المطوّر، وفيه كارت باسم مشروعك وQR بيشغّل فيلم المشروع قبل ما تتكلم."
+    "lead_en": "A breakfast box for everyone on the developer's team, with a QR code that plays your project film before you speak.",
+    "lead_ar": "بوكس فطور لكل فرد في فريق المطوّر، وفيه QR بيشغّل فيلم مشروعك قبل ما تتكلم."
   },
   "boxes": [
     {

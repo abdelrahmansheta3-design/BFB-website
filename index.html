@@ -4,32 +4,33 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BFB – Breakfast Box | Open the developer meeting with attention</title>
-<meta name="description" content="A personal breakfast box for every person on the developer's team, with a QR code that plays your project's film before the briefing starts. Made fresh that morning in our Al Quoz kitchen.">
+<meta name="description" content="A personal breakfast box for everyone on the developer's team, with a QR code that plays your project film before the briefing starts. Made fresh that morning in our Al Quoz kitchen.">
 <meta property="og:title" content="BFB – Open the meeting with attention, not small talk.">
-<meta property="og:description" content="A personal breakfast box for every person on the developer's team, with a QR code that plays your project's film before you even speak.">
+<meta property="og:description" content="A breakfast box for everyone on the developer's team, with a QR code that plays your project film before you speak.">
 <meta property="og:image" content="images/hero-box-1672.webp">
-<meta name="theme-color" content="#FAF7F2">
+<meta name="theme-color" content="#1E3A2F">
+<meta name="color-scheme" content="light">
 <link rel="icon" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <a class="skip" href="#boxes" data-t="skip">Skip to the boxes</a>
 
 <header class="hdr" id="hdr">
   <div class="in">
-    <a href="#top" class="brand" aria-label="BFB – Breakfast Box"><img src="images/logo.png" alt="BFB Breakfast Box" width="44" height="44"></a>
+    <a href="#top" class="brand" aria-label="BFB – Breakfast Box"><img src="images/logo.png" alt="BFB Breakfast Box" width="42" height="42"></a>
     <nav class="menu" id="menu" aria-label="Main">
       <a href="#how" data-t="nav.how">How it works</a>
       <a href="#boxes" data-t="nav.boxes">Boxes</a>
       <a href="#custom" data-t="nav.custom">Build your box</a>
-      <a href="#order" data-t="nav.order">Ordering</a>
+      <a href="#contact" data-t="nav.order">Ordering</a>
     </nav>
     <div class="hdr-act">
       <button class="lang" id="langBtn" type="button" lang="ar" aria-label="التبديل إلى العربية">العربية</button>
-      <a href="#contact" class="btn sm hdr-cta" data-t="nav.quote">Request a quote</a>
+      <a href="#contact" class="btn sm" data-t="nav.quote">Request a quote</a>
       <button class="burger" id="burger" type="button" aria-expanded="false" aria-controls="menu" aria-label="Menu"><span></span><span></span></button>
     </div>
   </div>
@@ -37,129 +38,101 @@
 
 <main id="top">
 
-<!-- HERO -->
+<!-- HERO: the photo fills the first screen -->
 <section class="hero">
+  <img class="hero-img" id="heroImg" src="images/hero-box-1672.webp" srcset="images/hero-box-960.webp 960w, images/hero-box-1672.webp 1672w" sizes="100vw" width="1672" height="941" alt="Gloved hands closing a BFB breakfast box in our kitchen" data-t-alt="hero.alt" fetchpriority="high">
   <div class="in">
-    <div>
-      <span class="chip"><i></i><span data-t="hero.chip">For real estate brokers, before the developer meeting</span></span>
+    <div class="hero-txt">
+      <span class="label" data-t="hero.chip">For real estate brokers, before the developer meeting</span>
       <h1 data-t="hero.title">Open the meeting with <em>attention</em>, not small talk.</h1>
-      <p class="lead" data-t="hero.lead">A personal breakfast box for everyone on the developer's team, with a card in your project's name and a QR code that plays your project film before you even speak.</p>
+      <p class="lead" data-t="hero.lead">A breakfast box for everyone on the developer's team, with a QR code that plays your project film before you speak.</p>
       <div class="cta">
-        <a class="btn" href="#boxes" data-t="hero.cta1">Choose your team's boxes</a>
+        <a class="btn" href="#boxes"><span data-t="hero.cta1">Choose your team's boxes</span><svg class="arr" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5"/></svg></a>
         <a class="btn ghost" href="#how" data-t="hero.cta2">See how it works</a>
       </div>
-      <p class="eta" data-eta></p>
-      <div class="facts">
-        <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span data-t="hero.f1">Arrives 30 minutes before the meeting</span></span>
-        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span data-t="hero.f2">Made fresh that morning</span></span>
-        <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16M4 9h16"/></svg><span data-t="hero.f3">Card and QR in your project's name</span></span>
-      </div>
-    </div>
-    <div class="visual">
-      <div class="frame"><img id="heroImg" src="images/hero-box-m.webp" width="900" height="900" alt="Gloved hands closing a BFB breakfast box in our kitchen" data-t-alt="hero.alt" fetchpriority="high"></div>
-      <div class="float-chip"><i></i><span data-t="hero.ready">20 boxes ready at 7:30</span></div>
     </div>
   </div>
 </section>
 
-<!-- WHY -->
+<!-- THE PROBLEM -->
 <section class="sec band" id="why">
   <div class="in">
-    <div class="head">
-      <span class="eyebrow" data-t="why.kicker">Before BFB</span>
-      <h2 data-t="why.title">Most visits start cold.</h2>
-      <p data-t="why.lead">You're one of several developer visits in their day, and project details blur together fast. A standard gift doesn't fix that. Reaching each person while they're already on their phone does.</p>
-    </div>
+    <div class="head"><span class="label" data-t="why.kicker">Before BFB</span><h2 data-t="why.title">Most visits start cold.</h2></div>
     <div class="stats">
-      <div class="stat"><b dir="ltr">85%</b><p data-t="why.s1">of brokers start their day chasing client follow-ups.</p></div>
-      <div class="stat"><b dir="ltr">36%</b><p data-t="why.s2">of agencies push after-hours enquiries to the next day.</p></div>
+      <div class="stat"><b dir="ltr">85%</b><p data-t="why.s1">of brokers start the day chasing follow-ups.</p></div>
+      <div class="stat"><b dir="ltr">36%</b><p data-t="why.s2">of agencies leave after-hours enquiries for tomorrow.</p></div>
       <div class="stat"><b dir="ltr">71%</b><p data-t="why.s3">of people check their phone while they eat.</p></div>
     </div>
     <p class="bridge" data-t="why.bridge">That is exactly where <span>your project QR</span> reaches them.</p>
   </div>
 </section>
 
-<!-- HOW IT WORKS -->
+<!-- HOW IT WORKS: four equal moments -->
 <section class="sec" id="how">
   <div class="in">
-    <div class="head">
-      <span class="eyebrow" data-t="how.kicker">How it works</span>
-      <h2 data-t="how.title">From our kitchen to every phone on the team.</h2>
-      <p data-t="how.lead">One morning, four moments. You focus on the briefing, we handle the rest.</p>
-    </div>
-    <div class="bento">
-      <article class="tile t1">
+    <div class="head"><span class="label" data-t="how.kicker">How it works</span><h2 data-t="how.title">From our kitchen to every phone on the team.</h2><p data-t="how.lead">One morning, four moments.</p></div>
+    <div class="steps4">
+      <article class="step">
+        <div class="vis"><img class="cover" src="images/kitchen-800.webp" srcset="images/kitchen-600.webp 600w, images/kitchen-800.webp 800w" sizes="(max-width: 560px) 92vw, 280px" width="800" height="1200" alt="A flour-dusted hand over fresh dough" data-t-alt="t1.alt" loading="lazy"></div>
         <div class="time"><b dir="ltr">6:00</b><span data-t="t1.k">In our kitchen</span></div>
         <h3 data-t="t1.t">Breakfast is made that morning.</h3>
-        <p data-t="t1.p">Our Al Quoz kitchen opens at 6:00. Every box is prepared fresh, packed with care and labelled with its ingredients.</p>
-        <div class="pic"><img src="images/kitchen-800.webp" srcset="images/kitchen-600.webp 600w, images/kitchen-800.webp 800w" sizes="(max-width: 900px) 92vw, 460px" width="800" height="1200" alt="A flour-dusted hand over fresh dough" data-t-alt="t1.alt" loading="lazy"></div>
+        <p data-t="t1.p">Made fresh in our Al Quoz kitchen.</p>
       </article>
-      <article class="tile t2">
-        <div class="txt">
-          <div class="time"><b dir="ltr">7:30</b><span data-t="t2.k">On its way</span></div>
-          <h3 data-t="t2.t">It arrives 30 minutes before you.</h3>
-          <p data-t="t2.p">We deliver to your venue half an hour before the meeting, so everything is ready when the first person walks in.</p>
-        </div>
-        <div class="pic"><img src="images/toast-560.webp" width="560" height="490" alt="A BFB toast box" data-t-alt="t2.alt" loading="lazy"></div>
+      <article class="step">
+        <div class="vis"><img class="fit" src="images/toast-560.webp" width="560" height="490" alt="A BFB toast box" data-t-alt="t2.alt" loading="lazy"></div>
+        <div class="time"><b dir="ltr">7:30</b><span data-t="t2.k">On its way</span></div>
+        <h3 data-t="t2.t">It arrives 30 minutes before you.</h3>
+        <p data-t="t2.p">Half an hour before the meeting.</p>
       </article>
-      <article class="tile t3">
-        <div class="txt">
-          <div class="time"><b dir="ltr">8:00</b><span data-t="t3.k">The meeting begins</span></div>
-          <h3 data-t="t3.t">Everyone finds a box waiting.</h3>
-          <p data-t="t3.p">Inside each box is a card with your project's name and a QR code. One scan with a phone camera opens your project film, no app needed.</p>
-        </div>
-        <div class="pcard" aria-hidden="true"><small data-t="card.hi">Good morning from the team at</small><b data-t="card.proj">Your project</b><canvas class="qr" width="200" height="200"></canvas></div>
+      <article class="step">
+        <div class="vis"><div class="pcard" aria-hidden="true"><small data-t="card.hi">Good morning from the team at</small><b data-t="card.proj">Your project</b><canvas class="qr" width="200" height="200"></canvas></div></div>
+        <div class="time"><b dir="ltr">8:00</b><span data-t="t3.k">The meeting begins</span></div>
+        <h3 data-t="t3.t">Everyone finds a box waiting.</h3>
+        <p data-t="t3.p">A card and QR code in every box.</p>
       </article>
-      <article class="tile t4">
-        <div class="txt">
-          <div class="time"><b dir="ltr">9:30</b><span data-t="t4.k">After the meeting</span></div>
-          <h3 data-t="t4.t">Your project leaves with them.</h3>
-          <p data-t="t4.p">Long after the meeting, your film is still on everyone's phone, ready to share with one tap. Our photographer films the project and we prepare the video.</p>
-        </div>
-        <div class="phone" role="img" aria-label="A phone playing the project film" data-t-label="phone.label">
-          <div class="screen" id="screen">
-            <!-- Project film: put an MP4 in images/ and uncomment the source line. Vertical 9:16, 30 to 40 seconds. -->
-            <video class="film" id="film" playsinline muted loop preload="metadata"><!-- <source src="images/project-film.mp4" type="video/mp4"> --></video>
-            <button class="play" id="playBtn" type="button" aria-label="Play the project film" data-t-label="phone.play"></button>
-            <span class="t" data-t="card.proj">Your project</span>
-            <span class="s" data-t="phone.s">Project film · 0:30</span>
-            <div class="bar"><i></i></div>
-            <div class="share"><span data-t="phone.share">Share</span><span data-t="phone.views">Viewed 24 times</span></div>
+      <article class="step">
+        <div class="vis">
+          <div class="phone" role="img" aria-label="A phone playing the project film" data-t-label="phone.label">
+            <div class="screen" id="screen">
+              <!-- Project film: put an MP4 in images/ and uncomment the source line. Vertical 9:16, 30 to 40 seconds. -->
+              <video class="film" id="film" playsinline muted loop preload="metadata"><!-- <source src="images/project-film.mp4" type="video/mp4"> --></video>
+              <button class="play" id="playBtn" type="button" aria-label="Play the project film" data-t-label="phone.play"></button>
+              <span class="t" data-t="card.proj">Your project</span>
+              <span class="s" data-t="phone.s">Project film · 0:30</span>
+              <div class="bar"><i></i></div>
+            </div>
           </div>
         </div>
+        <div class="time"><b dir="ltr">9:30</b><span data-t="t4.k">After the meeting</span></div>
+        <h3 data-t="t4.t">Your project leaves with them.</h3>
+        <p data-t="t4.p">The film stays on their phones.</p>
       </article>
     </div>
   </div>
 </section>
 
-<!-- BOXES -->
-<section class="sec sand" id="boxes">
+<!-- BOXES + TEAM SIZE -->
+<section class="sec tint" id="boxes">
   <div class="in">
-    <div class="head">
-      <span class="eyebrow" data-t="boxes.kicker">Our boxes</span>
-      <h2 data-t="boxes.title">Choose the right box for your team.</h2>
-      <p data-t="boxes.lead">Complete breakfasts. One box for everyone, a mix of all three, or build your own below.</p>
-    </div>
+    <div class="head"><span class="label" data-t="boxes.kicker">Our boxes</span><h2 data-t="boxes.title">Choose the right box for your team.</h2><p data-t="boxes.lead">One for everyone, a mix, or your own.</p></div>
     <div class="products" id="products"><!-- rendered by main.js --></div>
     <div class="selection" id="selection" hidden>
-      <p><span id="selText"></span> <b class="subtotal" id="selTotal" dir="ltr"></b></p>
+      <p><span id="selText"></span> <b id="selTotal"></b></p>
       <a href="#contact" class="btn" id="selGo" data-t="sel.go">Continue to enquiry</a>
     </div>
     <div class="calc">
       <div>
         <h3 data-t="calc.title">Thinking in team size?</h3>
-        <p data-t="calc.lead">One box per person. Set your team size to see the cost.</p>
-        <div class="team">
-          <button type="button" id="tMinus" aria-label="Fewer people">−</button>
-          <output id="tNum" aria-live="polite">20</output>
-          <button type="button" id="tPlus" aria-label="More people">+</button>
-          <small data-t="calc.unit">people on the team</small>
-        </div>
-        <p class="total" id="tTotal"></p>
+        <p data-t="calc.lead">One box per person.</p>
         <p class="calc-note" id="tNote"></p>
         <a href="#contact" class="btn ghost sm" id="tGo" data-t="calc.go">Request a quote for this team</a>
       </div>
-      <div class="stack" id="stack" aria-hidden="true"></div>
+      <div class="calc-r">
+        <label class="calc-lbl" for="tRange"><span data-t="calc.unit">people on the team</span><output id="tNum" aria-live="polite">20</output></label>
+        <input type="range" id="tRange" min="5" max="50" step="1" value="20" dir="ltr">
+        <div class="scale" dir="ltr"><span>5</span><span>50</span></div>
+        <p class="total" id="tTotal"></p>
+      </div>
     </div>
     <div class="box-foot">
       <p class="big-link"><span data-t="boxes.bigQ">More than 50 boxes or a recurring order?</span>
@@ -172,11 +145,7 @@
 <!-- BUILD YOUR BOX -->
 <section class="sec" id="custom">
   <div class="in">
-    <div class="head">
-      <span class="eyebrow" data-t="custom.kicker">New</span>
-      <h2 data-t="custom.title">Build your box.</h2>
-      <p data-t="custom.lead">Choose the bread, filling and vegetables, three sides, an extra and a juice, and watch each one drop into place.</p>
-    </div>
+    <div class="head"><span class="label" data-t="custom.kicker">New</span><h2 data-t="custom.title">Build your box.</h2><p data-t="custom.lead">Pick each part and watch it drop into place.</p></div>
     <div class="builder">
       <div>
         <div class="group"><h4><span data-t="custom.bread">Bread</span><small data-t="custom.one">choose one</small></h4><div class="chips" data-group="bread"></div></div>
@@ -194,7 +163,7 @@
         </div>
         <p class="hint" id="cHint" aria-live="polite"></p>
         <p class="sum" id="cSum"></p>
-        <div class="act">
+        <div class="bact">
           <button class="btn" id="cDone" type="button">Close the box</button>
           <button class="btn ghost" id="cReset" type="button" data-t="custom.reset">Empty it</button>
         </div>
@@ -204,81 +173,72 @@
   </div>
 </section>
 
-<!-- ORDERING -->
-<section class="sec sand" id="order">
+<!-- ORDERING: steps, contact panel with FAQ, enquiry form -->
+<section class="sec tint" id="contact">
   <div class="in">
-    <div class="head">
-      <span class="eyebrow" data-t="order.kicker">Ordering</span>
-      <h2 data-t="order.title">Simple to order.</h2>
-      <p data-t="order.lead">Three steps, and our team confirms everything with you directly.</p>
+    <div class="head"><span class="label" data-t="order.kicker">Ordering</span><h2 data-t="order.title">Plan your next visit with us.</h2></div>
+    <div class="order-line">
+      <div class="ol"><span class="n" dir="ltr">1</span><div><b data-t="o1.t">Choose your boxes</b><span data-t="o1.p">One for everyone, a mix, or your own.</span></div></div>
+      <div class="ol"><span class="n" dir="ltr">2</span><div><b data-t="o2.t">Send your details</b><span data-t="o2.p">Quantities, date, venue and your logo.</span></div></div>
+      <div class="ol"><span class="n" dir="ltr">3</span><div><b data-t="o3.t">We confirm and deliver</b><span data-t="o3.p">30 minutes before the meeting. Order 48 hours ahead.</span></div></div>
     </div>
-    <div class="steps">
-      <div class="stp"><span class="n" dir="ltr">01</span><h3 data-t="o1.t">Choose your boxes</h3><p data-t="o1.p">One box for everyone, a mix, or build your own.</p></div>
-      <div class="stp"><span class="n" dir="ltr">02</span><h3 data-t="o2.t">Send your details</h3><p data-t="o2.p">Quantities, date, time, venue and your logo. Our photographer takes care of the project film.</p></div>
-      <div class="stp"><span class="n" dir="ltr">03</span><h3 data-t="o3.t">We confirm and deliver</h3><p data-t="o3.p">We confirm your quote, then deliver 30 minutes before your meeting.</p></div>
-    </div>
-    <p class="deadline" data-t="order.dl"><b>Order at least 48 hours before your meeting.</b> Monday to Saturday, 6 am to 3 pm, from our kitchen in Al Quoz.</p>
-    <div class="faq">
-      <details><summary data-t="faq.q1">How far ahead should we order?</summary><p data-t="faq.a1">At least 48 hours before your meeting, so we can prepare fresh food and print your cards.</p></details>
-      <details><summary data-t="faq.q2">How do the card and film work?</summary><p data-t="faq.a2">Send us your logo and project name. Every box carries a card with your project name and a QR code. Our photographer films your project, and the QR code opens that film.</p></details>
-      <details><summary data-t="faq.q3">When and where do you deliver?</summary><p data-t="faq.a3">To your meeting venue in Dubai, 30 minutes before your meeting starts.</p></details>
-      <details><summary data-t="faq.q4">What about ingredients and allergens?</summary><p data-t="faq.a4">Each box lists its ingredients and carries an ingredients and allergens label. A nut-free version is available on request. Best enjoyed within 4 hours of delivery.</p></details>
-    </div>
-  </div>
-</section>
+    <div class="contact">
+      <div class="panel">
+        <h3 data-t="c.title">Reach us directly</h3>
+        <p data-t="c.lead">We confirm every order with a call.</p>
+        <div class="reach">
+          <a class="reach-link" id="waLink" href="https://wa.me/971504881263" target="_blank" rel="noopener">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3zm0 23.6c-2 0-4-.5-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.6 10.6 0 1 1 16 26.6zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2l-1 1.2c-.2.2-.4.2-.7.1a8.7 8.7 0 0 1-4.3-3.8c-.3-.6.3-.5.9-1.7.1-.2 0-.4 0-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.1 1.1-1.1 2.7s1.2 3.1 1.3 3.3c.2.2 2.3 3.5 5.6 4.9 2.1.9 2.9 1 4 .8.6-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5l-.9-.6z"/></svg>
+            <span><b data-t="c.waT">WhatsApp</b><em dir="ltr">+971 50 488 1263</em></span>
+          </a>
+          <a class="reach-link" id="mailLink" href="mailto:customercare@bfb-meals.com">
+            <svg viewBox="0 0 32 32" aria-hidden="true" class="ln"><rect x="5" y="8" width="22" height="16" rx="2.5"/><path d="M6 10l10 7 10-7"/></svg>
+            <span><b data-t="c.mailT">Email</b><em>customercare@bfb-meals.com</em></span>
+          </a>
+        </div>
+        <p class="hours" data-t="c.hours">Monday to Saturday, 6 am to 3 pm · Al Quoz, Dubai</p>
+        <div class="faq">
+          <h4 data-t="faq.h">Common questions</h4>
+          <details><summary data-t="faq.q1">How far ahead should we order?</summary><p data-t="faq.a1">At least 48 hours before your meeting, so we can prepare fresh food and print your cards.</p></details>
+          <details><summary data-t="faq.q2">How do the card and film work?</summary><p data-t="faq.a2">Send us your logo and project name. Every box carries a card and QR code; our photographer films the project and the QR opens that film.</p></details>
+          <details><summary data-t="faq.q3">When and where do you deliver?</summary><p data-t="faq.a3">To your meeting venue in Dubai, 30 minutes before it starts.</p></details>
+          <details><summary data-t="faq.q4">What about ingredients and allergens?</summary><p data-t="faq.a4">Every box carries an ingredients and allergens label, and a nut-free version is available on request. Best enjoyed within 4 hours of delivery.</p></details>
+        </div>
+      </div>
 
-<!-- CONTACT + ENQUIRY -->
-<section class="sec" id="contact">
-  <div class="in contact-in">
-    <div class="cta-band">
-      <span class="eyebrow" data-t="c.kicker">Contact</span>
-      <h2 data-t="c.title">Plan your next visit with us.</h2>
-      <p data-t="c.lead">Send an enquiry, or reach us directly. Orders are confirmed once our team has spoken with you.</p>
-      <div class="reach">
-        <a class="reach-link" id="waLink" href="https://wa.me/971504881263" target="_blank" rel="noopener">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3zm0 23.6c-2 0-4-.5-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.6 10.6 0 1 1 16 26.6zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2l-1 1.2c-.2.2-.4.2-.7.1a8.7 8.7 0 0 1-4.3-3.8c-.3-.6.3-.5.9-1.7.1-.2 0-.4 0-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.1 1.1-1.1 2.7s1.2 3.1 1.3 3.3c.2.2 2.3 3.5 5.6 4.9 2.1.9 2.9 1 4 .8.6-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5l-.9-.6z"/></svg>
-          <span><b data-t="c.waT">WhatsApp</b><em dir="ltr">+971 50 488 1263</em></span>
-        </a>
-        <a class="reach-link" id="mailLink" href="mailto:customercare@bfb-meals.com">
-          <svg viewBox="0 0 32 32" aria-hidden="true" class="ln"><rect x="5" y="8" width="22" height="16" rx="2.5"/><path d="M6 10l10 7 10-7"/></svg>
-          <span><b data-t="c.mailT">Email</b><em>customercare@bfb-meals.com</em></span>
-        </a>
-      </div>
-      <p class="hours" data-t="c.hours">Monday to Saturday, 6 am to 3 pm · Al Quoz, Dubai</p>
+      <form id="enq" class="enq" novalidate>
+        <h3 data-t="f.title">Your enquiry</h3>
+        <fieldset class="types"><legend data-t="f.type">What do you need?</legend>
+          <label class="radio"><input type="radio" name="type" value="standard" checked><span data-t="f.t1">Standard order</span></label>
+          <label class="radio"><input type="radio" name="type" value="50plus"><span data-t="f.t2">More than 50 boxes</span></label>
+          <label class="radio"><input type="radio" name="type" value="contract"><span data-t="f.t3">Corporate contract / recurring orders</span></label>
+        </fieldset>
+        <p class="type-note" id="typeNote" role="status" hidden></p>
+        <div class="row2">
+          <div class="field"><label for="f-name" data-t="f.name">Your name</label><input id="f-name" name="name" autocomplete="name" required></div>
+          <div class="field"><label for="f-company" data-t="f.company">Company</label><input id="f-company" name="company" autocomplete="organization" required></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="f-phone" data-t="f.phone">Phone / WhatsApp</label><input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+971 5X XXX XXXX" dir="ltr" required></div>
+          <div class="field"><label for="f-email"><span data-t="f.email">Email</span> <span class="opt" data-t="f.optional">(optional)</span></label><input id="f-email" name="email" type="email" autocomplete="email" dir="ltr"></div>
+        </div>
+        <fieldset class="qtys" id="qtys"><legend><span data-t="f.qty">Boxes</span> <span class="opt" id="qtyOpt" hidden data-t="f.qtyOpt">(estimate, optional)</span></legend>
+          <div id="qtyRows"><!-- rendered by main.js --></div>
+          <p class="sum-row"><span data-t="f.sum">Boxes subtotal</span> <b id="fTotal">AED 0</b></p>
+          <p class="fine" data-t="f.sumNote">Boxes only. We confirm your final quote directly.</p>
+        </fieldset>
+        <div class="row2 when" id="whenRow">
+          <div class="field" id="dateField"><label for="f-date" data-t="f.date">Meeting date</label><input id="f-date" name="date" type="date" required><p class="eta" data-eta></p></div>
+          <div class="field" id="timeField"><label for="f-time" data-t="f.time">Delivery time</label><select id="f-time" name="delivery_time" required><!-- rendered by main.js --></select></div>
+        </div>
+        <p class="time-note" id="timeNote" data-t="f.timeNote">Please choose a delivery time 30 to 60 minutes before your meeting starts, so everything is set up before your guests arrive.</p>
+        <div class="field"><label for="f-msg"><span data-t="f.msg">Requirements</span> <span class="opt" data-t="f.optional">(optional)</span></label><textarea id="f-msg" name="message" rows="3" data-t-ph="f.msgPh" placeholder="Venue, meeting time, your logo, how often you meet"></textarea></div>
+        <input type="text" name="_honey" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <p class="err" id="ferr" role="alert" hidden></p>
+        <button class="btn block" type="submit" id="fsubmit"><span>Send enquiry</span></button>
+        <div class="status" id="fstatus" role="status" aria-live="polite" tabindex="-1" hidden></div>
+      </form>
     </div>
-
-    <form id="enq" class="enq" novalidate>
-      <h3 data-t="f.title">Your enquiry</h3>
-      <fieldset class="types"><legend data-t="f.type">What do you need?</legend>
-        <label class="radio"><input type="radio" name="type" value="standard" checked><span data-t="f.t1">Standard order</span></label>
-        <label class="radio"><input type="radio" name="type" value="50plus"><span data-t="f.t2">More than 50 boxes</span></label>
-        <label class="radio"><input type="radio" name="type" value="contract"><span data-t="f.t3">Corporate contract / recurring orders</span></label>
-      </fieldset>
-      <p class="type-note" id="typeNote" role="status" hidden></p>
-      <div class="row2">
-        <div class="field"><label for="f-name" data-t="f.name">Your name</label><input id="f-name" name="name" autocomplete="name" required></div>
-        <div class="field"><label for="f-company" data-t="f.company">Company</label><input id="f-company" name="company" autocomplete="organization" required></div>
-      </div>
-      <div class="row2">
-        <div class="field"><label for="f-phone" data-t="f.phone">Phone / WhatsApp</label><input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+971 5X XXX XXXX" dir="ltr" required></div>
-        <div class="field"><label for="f-email"><span data-t="f.email">Email</span> <span class="opt" data-t="f.optional">(optional)</span></label><input id="f-email" name="email" type="email" autocomplete="email" dir="ltr"></div>
-      </div>
-      <fieldset class="qtys" id="qtys"><legend><span data-t="f.qty">Boxes</span> <span class="opt" id="qtyOpt" hidden data-t="f.qtyOpt">(estimate, optional)</span></legend>
-        <div id="qtyRows"><!-- rendered by main.js --></div>
-        <p class="sum-row"><span data-t="f.sum">Boxes subtotal</span> <b id="fTotal" dir="ltr">AED 0</b></p>
-        <p class="fine" data-t="f.sumNote">Boxes only. We confirm your final quote directly.</p>
-      </fieldset>
-      <div class="row2 when" id="whenRow">
-        <div class="field" id="dateField"><label for="f-date" data-t="f.date">Meeting date</label><input id="f-date" name="date" type="date" required><p class="eta" data-eta></p></div>
-        <div class="field" id="timeField"><label for="f-time" data-t="f.time">Delivery time</label><select id="f-time" name="delivery_time" required><!-- rendered by main.js --></select></div>
-      </div>
-      <p class="time-note" id="timeNote" data-t="f.timeNote">Please choose a delivery time 30 to 60 minutes before your meeting starts, so everything is set up before your guests arrive.</p>
-      <div class="field"><label for="f-msg"><span data-t="f.msg">Requirements</span> <span class="opt" data-t="f.optional">(optional)</span></label><textarea id="f-msg" name="message" rows="3" data-t-ph="f.msgPh" placeholder="Venue, meeting time, your logo, how often you meet"></textarea></div>
-      <input type="text" name="_honey" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <p class="err" id="ferr" role="alert" hidden></p>
-      <button class="btn block" type="submit" id="fsubmit"><span>Send enquiry</span></button>
-      <div class="status" id="fstatus" role="status" aria-live="polite" tabindex="-1" hidden></div>
-    </form>
   </div>
 </section>
 
@@ -286,7 +246,7 @@
 
 <footer class="ftr">
   <div class="in">
-    <a class="brand" href="#top"><img src="images/logo.png" alt="BFB Breakfast Box" width="44" height="44" loading="lazy"><span class="tag" data-t="ft.tag">Open every meeting with attention.</span></a>
+    <a class="brand" href="#top"><img src="images/logo.png" alt="BFB Breakfast Box" width="40" height="40" loading="lazy"><span class="tag" data-t="ft.tag">Open every meeting with attention.</span></a>
     <nav class="ftr-links" aria-label="Contact">
       <a href="https://wa.me/971504881263" target="_blank" rel="noopener">WhatsApp</a>
       <a href="mailto:customercare@bfb-meals.com">customercare@bfb-meals.com</a>
@@ -297,7 +257,9 @@
   </div>
 </footer>
 
-<script src="i18n.js?v=3"></script>
-<script src="main.js?v=3"></script>
+<div class="mbar"><a class="btn" href="#contact" data-t="nav.quote">Request a quote</a><a class="btn ghost" href="https://wa.me/971504881263" target="_blank" rel="noopener" data-t="c.waT">WhatsApp</a></div>
+
+<script src="i18n.js?v=4"></script>
+<script src="main.js?v=4"></script>
 </body>
 </html>
