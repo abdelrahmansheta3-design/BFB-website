@@ -78,6 +78,20 @@ describe('Hania proposes CRM entries (written only after approval)', () => {
     expect(checkCrmEntry({ kind: 'expense', data: { amount: 10, expense_date: '14/12/2026' } }).error).toBeTruthy();
     expect(checkCrmEntry({ kind: 'expense', data: { amount: 10, payment_method: 'bitcoin' } }).error).toBeTruthy();
   });
+  it('expense can add the purchase to inventory (material + qty) and carries VAT', () => {
+    const r = checkCrmEntry({ kind: 'expense', data: { amount: '41.97', supplier_name: 'Carrefour', vat_amount: '2', material_name: 'Puck cream cheese', qty: '900', material_unit: 'g', material_category: 'food' } });
+    expect(r.ok).toBe(true); expect(r.content.data.qty).toBe(900); expect(r.content.data.vat_amount).toBe(2); expect(r.summary).toMatch(/Puck/);
+    expect(checkCrmEntry({ kind: 'expense', data: { amount: 10, material_name: 'Eggs' } }).error).toMatch(/qty/);
+    expect(checkCrmEntry({ kind: 'expense', data: { amount: 10, material_name: 'Eggs', qty: 5, material_unit: 'kg' } }).error).toMatch(/g, ml or pcs/);
+    expect(checkCrmEntry({ kind: 'expense', data: { amount: 10, vat_amount: 11 } }).error).toMatch(/vat_amount/);
+    expect(checkCrmEntry({ kind: 'expense', data: { amount: 10, qty: 5, material_unit: 'g' } }).content.data.qty).toBeUndefined();   // qty without a material is dropped
+  });
+  it('material: name and a g/ml/pcs unit are required', () => {
+    expect(checkCrmEntry({ kind: 'material', data: { name: 'Feta', unit: 'g' } }).content.data.category).toBe('food');
+    expect(checkCrmEntry({ kind: 'material', data: { name: 'Feta', unit: 'kg' } }).error).toBeTruthy();
+    expect(checkCrmEntry({ kind: 'material', data: { unit: 'g' } }).error).toBeTruthy();
+    expect(checkCrmEntry({ kind: 'material', data: { name: 'Box', unit: 'pcs', category: 'metal' } }).error).toBeTruthy();
+  });
   it('supplier and supplier_item need names; unknown kinds refused', () => {
     expect(checkCrmEntry({ kind: 'supplier', data: {} }).error).toBeTruthy();
     expect(checkCrmEntry({ kind: 'supplier_item', data: { supplier_name: 'A', name: 'Eggs', price: '12' } }).content.data.price).toBe(12);
