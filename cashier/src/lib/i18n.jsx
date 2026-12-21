@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { ls } from './store.js';
+import { EXTRA, PATTERNS } from './i18n-extra.js';
 
 // قاموس عربي -> إنجليزي. المفتاح هو النص العربي نفسه (زي ما مكتوب في الواجهة بالظبط).
 const EN = {
@@ -761,6 +762,93 @@ const EN = {
   'بيحمّل…': 'Loading…',
 };
 export const SUPPORTED = ['ar', 'en'];
+
+// ---------- English mode: everything on screen, not only texts wrapped in t() ----------
+const DICT = { ...EN, ...EXTRA };
+const AR = /[\u0600-\u06FF]/; const AR_G = /[\u0621-\u064A\u0671-\u06D3]/g;   // letters only (the Arabic comma is not a letter)
+const L = '\\u0621-\\u064A\\u0671-\\u06D3'; const AR_DIGITS = /[\u0660-\u0669]/g;
+const KEEP = new Set(['العربية']);   // the name of the other language stays as it is
+const PHRASES = Object.keys(DICT).filter((k) => k.length >= 4 && AR.test(k)).sort((a, b) => b.length - a.length);
+const esc = (k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const phraseRx = new Map();
+const rxFor = (k) => { let r = phraseRx.get(k); if (!r) { r = new RegExp('(?<![' + L + '])' + esc(k) + '(?![' + L + '])', 'g'); phraseRx.set(k, r); } return r; };
+const cache = new Map();
+const UNIT_FIX = [[/(\d)\s*سم(?![\u0621-\u064A\u0671-\u06D3])/g, '$1 cm'], [/(\d)\s*مل(?![\u0621-\u064A\u0671-\u06D3])/g, '$1 ml'], [/(\d)\s*كجم(?![\u0621-\u064A\u0671-\u06D3])/g, '$1 kg'], [/(\d)\s*جم(?![\u0621-\u064A\u0671-\u06D3])/g, '$1 g'],
+  [/(\d)\s*لتر(?![\u0621-\u064A\u0671-\u06D3])/g, '$1 L'], [/(\d)\s*قطعة(?![\u0621-\u064A\u0671-\u06D3])/g, '$1 pcs'], [/(\d)\s*بوكس(?:ات)?(?![\u0621-\u064A\u0671-\u06D3])/g, '$1 boxes'], [/(\d)\s*أوردر(?:ات)?(?![\u0621-\u064A\u0671-\u06D3])/g, '$1 orders'],
+  [/(\d{1,2}:\d{2})\s*ص(?![\u0621-\u064A\u0671-\u06D3])/g, '$1 AM'], [/(\d{1,2}:\d{2})\s*م(?![\u0621-\u064A\u0671-\u06D3])/g, '$1 PM']];
+function core(text) {
+  if (DICT[text] !== undefined) return DICT[text];
+  for (const [rx, rep] of PATTERNS) if (rx.test(text)) return text.replace(rx, rep);
+  if (text.includes('،')) {   // a list such as "Toast bread، Cheddar، Honey"
+    const parts = text.split(/\s*،\s*/);
+    if (parts.length > 1 && parts.every((p) => DICT[p] !== undefined || !AR.test(p))) return parts.map((p) => DICT[p] ?? p).join(', ');
+  }
+  const before = (text.match(AR_G) || []).length;
+  let out = text;
+  for (const [rx, rep] of UNIT_FIX) out = out.replace(rx, rep);
+  for (const k of PHRASES) if (out.includes(k)) out = out.replace(rxFor(k), DICT[k]);
+  const after = (out.match(AR_G) || []).length;
+  if (before && after / before > 0.4) return text;   // translate only when most of the text is understood; otherwise it is user data, leave it
+  return out.replace(/،/g, ',');
+}
+// Translates any string (a whole text, or a text with numbers/names mixed in). Arabic-Indic digits become 0-9.
+export function translateText(s) {
+  if (typeof s !== 'string' || !(AR.test(s) || AR_DIGITS.test(s))) return s;
+  AR_DIGITS.lastIndex = 0;
+  const hit = cache.get(s); if (hit !== undefined) return hit;
+  const trimmed = s.trim(); const lead = s.slice(0, s.indexOf(trimmed)); const trail = s.slice(lead.length + trimmed.length);
+  let out = KEEP.has(trimmed) ? trimmed : core(trimmed);
+  out = out.replace(AR_DIGITS, (d) => String(d.charCodeAt(0) - 0x660));
+  const full = lead + out + trail;
+  if (cache.size > 5000) cache.clear();
+  cache.set(s, full); return full;
+}
+
+const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
+const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'NOSCRIPT']);
+function startDomTranslator() {
+  const texts = new Map(); const attrs = new Map();   // node -> original Arabic, so switching back restores it
+  const fixText = (n) => {
+    if (n.parentNode && SKIP.has(n.parentNode.nodeName)) return;
+    const v = n.nodeValue; if (!v || !(AR.test(v) || AR_DIGITS.test(v))) { AR_DIGITS.lastIndex = 0; return; }
+    AR_DIGITS.lastIndex = 0;
+    const out = translateText(v); if (out !== v) { texts.set(n, v); n.nodeValue = out; }
+  };
+  const fixAttrs = (el, only) => {
+    for (const a of (only ? [only] : ATTRS)) {
+      const v = el.getAttribute && el.getAttribute(a); if (!v || !AR.test(v)) continue;
+      const out = translateText(v); if (out !== v) { let m = attrs.get(el); if (!m) attrs.set(el, (m = {})); m[a] = v; el.setAttribute(a, out); }
+    }
+  };
+  const walk = (root) => {
+    if (root.nodeType === 3) return fixText(root);
+    if (root.nodeType !== 1) return;
+    fixAttrs(root);   // a textarea's text is user data, but its placeholder is UI
+    if (SKIP.has(root.nodeName)) return;
+    const tw = document.createTreeWalker(root, 1 | 4, { acceptNode: (n) => { if (n.nodeType === 1 && SKIP.has(n.nodeName)) { fixAttrs(n); return 2; } return 1; } });
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) { if (n.nodeType === 3) fixText(n); else fixAttrs(n); }
+  };
+  walk(document.body);
+  const obs = new MutationObserver((muts) => {
+    for (const m of muts) {
+      if (m.type === 'characterData') fixText(m.target);
+      else if (m.type === 'attributes') fixAttrs(m.target, m.attributeName);
+      else m.addedNodes.forEach(walk);
+    }
+    if (texts.size > 8000) for (const n of texts.keys()) if (!n.isConnected) texts.delete(n);
+  });
+  obs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  const { confirm, alert, prompt } = window;
+  window.confirm = (m) => confirm.call(window, translateText(String(m)));
+  window.alert = (m) => alert.call(window, translateText(String(m)));
+  window.prompt = (m, d) => prompt.call(window, translateText(String(m)), d);
+  return () => {
+    obs.disconnect(); window.confirm = confirm; window.alert = alert; window.prompt = prompt;
+    texts.forEach((v, n) => { if (n.isConnected) n.nodeValue = v; });
+    attrs.forEach((m, el) => { for (const a of Object.keys(m)) if (el.isConnected) el.setAttribute(a, m[a]); });
+  };
+}
+
 const LangCtx = createContext({ lang: 'ar', t: (s) => s, setLang: () => {} });
 export const useLang = () => useContext(LangCtx);
 
@@ -769,8 +857,9 @@ export function LangProvider({ children }) {
   useEffect(() => {
     document.documentElement.lang = lang; document.documentElement.dir = lang === 'en' ? 'ltr' : 'rtl';
     document.body.classList.toggle('lang-en', lang === 'en');
+    return lang === 'en' ? startDomTranslator() : undefined;
   }, [lang]);
   const setLang = (l) => { ls.set('bfb_lang', l); setLangState(l); };
-  const t = (s) => (lang === 'en' ? (EN[s] ?? s) : s);
+  const t = (s) => (lang === 'en' ? (DICT[s] ?? translateText(s)) : s);
   return <LangCtx.Provider value={{ lang, t, setLang }}>{children}</LangCtx.Provider>;
 }
